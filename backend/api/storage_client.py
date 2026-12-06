@@ -37,7 +37,9 @@ def upload_bytes(auth_header: str, relative_path: str, data: bytes, content_type
             data=payload, files=files, timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        # Message fixe : le texte d'une exception `requests` porte l'URL
+        # demandée (adresse interne de storage), il ne doit pas revenir au client.
+        raise StorageClientError('storage injoignable.') from exc
     if resp.status_code != 201:
         raise StorageClientError(f'Upload storage échoué (HTTP {resp.status_code}) : {resp.text[:200]}')
     return resp.json()

@@ -102,6 +102,18 @@ class IconesTests(CraftTestCase):
                 self.assertNotIn(self.tok, resp.content.decode())
                 self.assertEqual(Item.objects.get().icon_path, '')
 
+    def test_panne_de_storage_ne_renvoie_pas_l_adresse_interne(self):
+        # Une exception `requests` porte l'URL demandée dans son texte.
+        self.storage_post.side_effect = requests.ConnectionError(
+            f"HTTPConnectionPool(host='storage.test', port=8000): Max retries exceeded "
+            f"with url: {STORAGE}/api/files/craft-lab/",
+        )
+        resp = self.call('post', self.url, self.tok, {'image_base64': PNG_B64})
+        self.assertEqual(resp.status_code, 502)
+        corps = resp.content.decode()
+        self.assertNotIn('storage.test', corps)
+        self.assertNotIn('/api/files/', corps)
+
     def test_icone_de_monstre_et_sa_fiche_dans_la_bibliotheque(self):
         """Une seule fiche par monstre, mise à jour à chaque régénération."""
         self.storage_ok()

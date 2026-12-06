@@ -33,7 +33,11 @@ app.get('/healthz', (_req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+// `ws` accepte par défaut des messages jusqu'à 100 Mio, gardés en mémoire — y
+// compris avant que le billet soit vérifié. Les messages du jeu (position,
+// block, état des monstres) tiennent en quelques Ko : 1 Mio est très large.
+const MAX_MESSAGE_BYTES = 1024 * 1024;
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
 
 async function verifyTicket(token) {
   const res = await fetch(`${BACKEND_URL}/api/internal/verify-relay-ticket/`, {
