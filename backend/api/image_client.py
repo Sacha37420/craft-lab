@@ -88,7 +88,7 @@ def _call_openai(api_key: str, model: str, prompt: str) -> tuple[bytes, str]:
 
     from openai import OpenAI  # import tardif : dépendance lourde, inutile hors assistant image
 
-    client = OpenAI(api_key=api_key)
+    client = OpenAI(api_key=api_key, timeout=120)
     result = client.images.generate(model=model, prompt=prompt)
     data = getattr(result, 'data', None) or []
     if not data or not data[0].b64_json:

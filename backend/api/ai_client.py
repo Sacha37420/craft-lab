@@ -67,7 +67,7 @@ def _is_transient(exc):
 def _call_claude(api_key, model, system, message, schema, history):
     import anthropic  # import tardif : dépendance lourde, inutile hors assistant
 
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, timeout=60)
     response = client.messages.create(
         model=model,
         max_tokens=MAX_TOKENS,
