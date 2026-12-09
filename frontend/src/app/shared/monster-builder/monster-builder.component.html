@@ -124,14 +124,14 @@
     <div class="rig-canvas" [style.width.px]="canvasSize" [style.height.px]="canvasSize">
       @for (part of placedParts(); track part.id) {
         <div class="rig-part"
-          [style.left]="'calc(50% + ' + (part.x + previewFor(part.id).dx) + 'px)'"
-          [style.top]="'calc(50% + ' + (part.y + previewFor(part.id).dy) + 'px)'"
+          [style.left]="'calc(50% + ' + previewBox(part.id).x + 'px)'"
+          [style.top]="'calc(50% + ' + previewBox(part.id).y + 'px)'"
           [class.rig-part-selected]="selectedId() === part.id"
           (pointerdown)="startDrag(part.id, $event)"
           (click)="select(part.id)"
         >
           <img [appAuthSrc]="assetUrl(previewFor(part.id).tempAssetId ?? part.assetId)" alt=""
-               [style.transform]="'scaleX(' + (part.flip ? -1 : 1) + ') rotate(' + previewFor(part.id).rotationDeg + 'deg)'"
+               [style.transform]="'scaleX(' + (part.flip ? -1 : 1) + ') rotate(' + previewBox(part.id).rot + 'deg)'"
                draggable="false" />
         </div>
       }
@@ -146,6 +146,16 @@
       </div>
 
       <div class="rig-part-toolbar">
+        <label for="rig-parent">Parent</label>
+        <select id="rig-parent" class="form-control" (change)="setParent(sp.id, $any($event.target).value || null)">
+          <option value="" [selected]="!sp.parentId">(aucun — pièce racine)</option>
+          @for (c of parentChoices(sp.id); track c.id) {
+            @if (c.id !== sp.id) { <option [value]="c.id" [selected]="sp.parentId === c.id">{{ c.slot || 'pièce' }} — {{ c.id.slice(0, 4) }}</option> }
+          }
+        </select>
+      </div>
+
+      <div class="rig-part-toolbar">
         <button type="button" class="btn btn-secondary btn-sm" [class.ai-pack-thumb-selected]="sp.collidesTerrain" (click)="toggleCollidesTerrain(sp.id)">
           Collision terrain : {{ sp.collidesTerrain ? 'oui' : 'non' }}
         </button>
@@ -155,6 +165,18 @@
       </div>
     }
   </div>
+
+  @if (hierarchy().length > 1) {
+    <h4 style="margin-top: var(--space-4);">Hiérarchie du squelette</h4>
+    <ul class="hint" style="list-style: none; padding: 0;">
+      @for (h of hierarchy(); track h.part.id) {
+        <li [style.padding-left.px]="h.depth * 16">
+          <button type="button" class="btn btn-secondary btn-sm" [class.ai-pack-thumb-selected]="selectedId() === h.part.id"
+                  (click)="select(h.part.id)">{{ h.depth ? '↳ ' : '' }}{{ h.part.slot || 'pièce' }} — {{ h.part.id.slice(0, 4) }}</button>
+        </li>
+      }
+    </ul>
+  }
 
   @for (slot of slots(); track slot.key) {
     <div class="ai-pack-category">

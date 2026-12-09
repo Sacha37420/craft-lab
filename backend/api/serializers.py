@@ -315,6 +315,35 @@ class MonsterSerializer(serializers.ModelSerializer):
     def get_icon_url(self, obj) -> str | None:
         return _icon_url(obj.icon_path)
 
+    def validate_rig(self, rig):
+        """Lot 13 : `parts[].parentId` doit désigner une autre pièce du même montage, sans cycle.
+        Le reste du JSON reste libre (cf. Monster.rig) — seul `parentId` est contrôlé ici."""
+        parts = rig.get('parts') if isinstance(rig, dict) else None
+        if not isinstance(parts, list):
+            return rig
+        ids = {p['id'] for p in parts if isinstance(p, dict) and isinstance(p.get('id'), str)}
+        parents = {}
+        for p in parts:
+            if not isinstance(p, dict) or p.get('parentId') in (None, ''):
+                continue
+            pid = p.get('id')
+            parent = p['parentId']
+            if not isinstance(pid, str) or not isinstance(parent, str):
+                raise serializers.ValidationError('parentId : identifiants de pièce invalides.')
+            if parent == pid:
+                raise serializers.ValidationError(f'La pièce « {pid} » ne peut pas être son propre parent.')
+            if parent not in ids:
+                raise serializers.ValidationError(f'parentId « {parent} » : aucune pièce de ce montage.')
+            parents[pid] = parent
+        for start in parents:
+            seen, cur = {start}, parents[start]
+            while cur is not None:
+                if cur in seen:
+                    raise serializers.ValidationError('Cycle de parenté dans le squelette.')
+                seen.add(cur)
+                cur = parents.get(cur)
+        return rig
+
 
 class GameMapSerializer(serializers.ModelSerializer):
     class Meta:

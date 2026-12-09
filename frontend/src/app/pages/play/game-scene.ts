@@ -119,6 +119,9 @@ interface RigPartInstance {
    * est un décalage PAR RAPPORT à celle-ci, jamais une position absolue. */
   baseX: number;
   baseY: number;
+  /** Pièce parente (Lot 13) — résolue en instance dans buildRiggedMonster, absente pour une pièce
+   * racine ou dont le parent n'a pas pu charger. Les pièces sont toujours rangées parents d'abord. */
+  parent?: RigPartInstance;
   restTextureKey: string;
   /** Empreinte de la pièce (taille d'affichage réelle, avant toute rotation) — pour les tests de
    * recouvrement AABB de tickRigCollisions, jamais recalculée par frame. */
@@ -1284,6 +1287,21 @@ export class GameScene extends Phaser.Scene {
       minY = Math.min(minY, baseY); maxY = Math.max(maxY, baseY + h);
     });
 
+    // Hiérarchie (Lot 13) : parent résolu par id, puis pièces rangées parents d'abord pour que
+    // applyPoseToPart lise toujours un parent déjà posé. Un parent absent (texture non chargée),
+    // inconnu ou en cycle fait de la pièce une racine — jamais une boucle infinie.
+    const byId = new Map(rigParts.map(p => [p.id, p]));
+    usable.forEach(({ part }, index) => {
+      const inst = rigParts[index];
+      let parent = part.parentId ? byId.get(part.parentId) : undefined;
+      for (let cur = parent, hops = 0; cur; cur = cur.parent, hops++) {
+        if (cur === inst || hops > rigParts.length) { parent = undefined; break; }
+      }
+      inst.parent = parent;
+    });
+    const depth = (p: RigPartInstance): number => (p.parent ? depth(p.parent) + 1 : 0);
+    rigParts.sort((a, b) => depth(a) - depth(b));
+
     if (withPhysics) {
       this.physics.add.existing(container);
       const body = container.body as Phaser.Physics.Arcade.Body;
@@ -1321,9 +1339,21 @@ export class GameScene extends Phaser.Scene {
   private static readonly REST_POSE: RigSkillPoseRuntime = { dx: 0, dy: 0, rotationDeg: 0 };
 
   private applyPoseToPart(part: RigPartInstance, pose: RigSkillPoseRuntime): void {
-    part.obj.x = part.baseX + pose.dx;
-    part.obj.y = part.baseY + pose.dy;
-    part.obj.setAngle(pose.rotationDeg);
+    const parent = part.parent;
+    if (parent) {
+      // Lot 13 : décalage de repos + pose exprimés dans le repère du parent (son pivot = sa position
+      // de repos), tournés par l'angle ACTUEL du parent puis ajoutés à sa position actuelle.
+      const rad = Phaser.Math.DegToRad(parent.obj.angle);
+      const ox = part.baseX - parent.baseX + pose.dx;
+      const oy = part.baseY - parent.baseY + pose.dy;
+      part.obj.x = parent.obj.x + ox * Math.cos(rad) - oy * Math.sin(rad);
+      part.obj.y = parent.obj.y + ox * Math.sin(rad) + oy * Math.cos(rad);
+      part.obj.setAngle(parent.obj.angle + pose.rotationDeg);
+    } else {
+      part.obj.x = part.baseX + pose.dx;
+      part.obj.y = part.baseY + pose.dy;
+      part.obj.setAngle(pose.rotationDeg);
+    }
     part.obj.setTexture(pose.tempTextureKey ?? part.restTextureKey);
   }
 

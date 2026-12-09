@@ -150,6 +150,9 @@ export interface MonsterRigPart {
   x: number;
   y: number;
   flip: boolean;
+  /** Pièce parente du même montage (Lot 13) — position et rotation composées par rapport à elle ;
+   * absent ou null = pièce racine. Jamais de cycle (refusé par MonsterSerializer.validate_rig). */
+  parentId?: string | null;
   /** Contact avec un joueur = dégâts du monstre + joue la compétence de type 'attack' si une est
    * définie (cf. RigSkill). */
   isWeapon?: boolean;
