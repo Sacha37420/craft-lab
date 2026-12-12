@@ -138,7 +138,7 @@ class CatalogueAssistantView(APIView):
 
     IA du lab (chantier « modal-ia ») : service `chat`, payé par la personne
     (son jeton). Un champ `provider` envoyé par un ancien frontend est ignoré.
-    Échec de l'IA : `{code: "ai_<code>", detail, manage_url?}` (api/ai_errors.py).
+    Échec de l'IA : `LabAIError.as_dict()` avec son statut (api/ai_errors.py).
     """
 
     def post(self, request):

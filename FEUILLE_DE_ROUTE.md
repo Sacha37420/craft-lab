@@ -26,8 +26,8 @@ python manage.py test
 ## Lot 2 — Hygiène   ·   statut : livré
 **Objectif :** relais sans secrets, envois bornés, plus de comptes d'exemple, jeton hors des URL.
 **Constat [C] :**
-- **P1.** Le relais reçoit `env_file: .env` complet : `SECRET_KEY`, clé Fernet des clés IA, et
-  `DB_PASSWORD`. Il ne lit que `BACKEND_INTERNAL_URL` et `RELAY_INTERNAL_KEY` (`relay/server.js:23-24`).
+- **P1.** Le relais reçoit `env_file: .env` complet : `SECRET_KEY`, clé Fernet des clés IA (coffre
+  alors présent ; supprimé le 2026-12-12, modal-ia — lot 9), et `DB_PASSWORD`. Il ne lit que `BACKEND_INTERNAL_URL` et `RELAY_INTERNAL_KEY` (`relay/server.js:23-24`).
 - `?token=` dans les URL d'icônes (`core/api.service.ts:397-401`).
 - Aucune taille maximale pour l'envoi d'une icône ou d'un sprite ; le type n'est contrôlé que par la
   signature du format.
@@ -37,7 +37,7 @@ python manage.py test
 - [x] Taille maximale des envois : 10 485 760 octets par icône ou sprite, 413 avant toute lecture du corps si `Content-Length` dépasse la forme base64 + 1 Mo, puis 413 sur la taille exacte (`api/limits.py`) ; décodage réel par Pillow (tranché par le contrat « failles » § 7), 400 sinon — SVG toujours refusé
 - [x] Migration `0022_retirer_comptes_exemple` : retire alice@/bob@/charlie@example.com et leurs départements, seulement s'ils n'ont rien laissé d'autre (sinon ne fait rien et le journalise)
 - [x] Icônes par `HttpClient` + `Blob` (`AuthBlobService`, `[appAuthSrc]`), textures Phaser et composite du montage en URL `blob:` révoquées ; plus aucun `token=` dans une URL
-- [x] Coffre des clés IA sous `VAULT_ENCRYPTION_KEY` (F7), migration `0021_rechiffrer_coffre` ; ports liés à `127.0.0.1` (I1) ; billet du relais consommé atomiquement
+- [x] Coffre des clés IA sous `VAULT_ENCRYPTION_KEY` (F7), migration `0021_rechiffrer_coffre` *(coffre remplacé le 2026-12-12, modal-ia : clés effacées par `0023_purger_cles_ia`, modèle retiré par `0024_lab_ai` — lot 9)* ; ports liés à `127.0.0.1` (I1) ; billet du relais consommé atomiquement
 - [x] Polices en chemin relatif (404 constaté) ; `tokenBases()` ; PKCE ; `loginRedirectUri`
 **Tests à passer avant de clore le lot :**
 - [x] `docker exec craft-lab-relay env` ne montre ni `DB_` ni `SECRET` — vérifié le 2026-11-01 (lab-runner, `e2e_member`)
@@ -103,9 +103,37 @@ navigateur et `docker exec … env` le 2026-11-01), et `e5872f8` est dans la ver
 - [ ] `validate-app.sh craft-lab --quality-only` vert ; cloisonnement `ok` par le moteur — *déjà acquis, à revérifier à la clôture : 2026-11-01, cloisonnement `ok`, origine `moteur` (`<LAB_STATE_DIR>/tests/craft-lab.json`) ; 2026-11-08, `--quality-only` code 0 (copie de ce dossier, outil `valq.sh` du chantier de nuit)*
 **Vérifié le :**
 
+## Lot 9 — IA par Modal (modal-ia)   ·   statut : livré
+**Objectif :** l'IA de craft-lab (suggestions du catalogue, icônes) passe par l'IA du lab : le compte
+Modal de chaque utilisateur, par oauth-hub (contrat `chantiers/modal-ia/CONTRAT.md` du dépôt du lab).
+Plus aucune clé de fournisseur (Mistral, Claude, OpenAI, Gemini) saisie ni stockée dans l'app.
+**Tâches :**
+- [x] v6 (2026-12-12, PR #5) : client commun `api/lab_ai.py` (copie identique du gabarit), services
+  `chat` (suggestion, `json_schema`) et `image` (512x512) déclarés dans `backend/lab-ai.json` et
+  publiés par `enregistrer_ia` au démarrage ; payés par le jeton de la personne (aucune tâche de fond) ;
+  coffre des clés effacé (`0023_purger_cles_ia`) puis retiré (`0024_lab_ai`) ; paquets des
+  fournisseurs retirés ; erreurs uniformes `ai_<code>`, jamais 500
+- [x] v7 (2026-12-12, « lisibilité ») : copies F2 de `lab_ai.py`, `enregistrer_ia.py`,
+  `api/tests/test_lab_ai_identite.py` (sha256) et `frontend/src/app/shared/lab-ai/` ;
+  `GET /api/ai-status/` ; toute erreur d'IA rendue par `LabAIError.as_dict()` (`manage_label`,
+  `state`) ; bandeau `<app-ai-status-banner />` en tête des fenêtres qui déclenchent l'IA (panneaux
+  « Suggérer avec l'IA » et « Icône », 8 pages du catalogue) et `<app-ai-error>` ; plus aucun
+  libellé de lien écrit en dur ; `"title": "Craft Lab"` dans `lab-ai.json` ; délais `LAB_AI_WAIT_S`
+  et `LAB_AI_TIMEOUT_S` à 55 + 55 (sous le `timeout` de gunicorn)
+- [x] `VAULT_ENCRYPTION_KEY` reste exigée : plus aucun modèle ne la lit, mais `0021_rechiffrer_coffre`
+  la lit s'il reste des lignes à rechiffrer
+**Tests à passer avant de clore le lot :**
+- [x] Tests backend verts, dont `test_ia_du_lab.py` (409 « en construction » avec `manage_label`
+  « Suivre la construction », budget vers `/oauth-hub/keys`, `/api/ai-status/`) et
+  `test_lab_ai_identite.py`
+- [x] `ng build` vert
+- [ ] En navigateur réel : bandeau et lien vers oauth-hub, avec un compte Modal relié (non éprouvé)
+**Vérifié le :** 2026-12-12 — v7 : `ESSAI_SRC=~/lab-work/host/craft-lab-v7 bash chantiers/tests/essai.sh craft-lab` → 180 tests OK ; aucun appel réel à Modal, oauth-hub ni Keycloak.
+
 ## Mise en service — chantier « failles » (2026-11-01)
 Les mentions « non déployé » ci-dessus datent d'avant cette mise en service. Image construite pendant
 que l'ancienne tournait, `scripts/app-test.sh` : 112 tests OK, puis `up -d --no-build` ; ports
 publiés sur `127.0.0.1` ; client Keycloak passé en PKCE S256 exigé, URI de retour réduites à celles de
 l'app (`create-app-client.sh --pkce --prune-uris`) ; cloisonnement `lab-runner` 3/3 avant et après le durcissement du client, puis de nouveau 3/3 sur Keycloak 26.8.1.
-Restent les vérifications en navigateur réel notées dans les lots (images, coffres de clés, envois).
+Restent les vérifications en navigateur réel notées dans les lots (images, coffres de clés — sans objet depuis le
+2026-12-12, modal-ia —, envois).

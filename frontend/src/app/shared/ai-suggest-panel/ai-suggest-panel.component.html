@@ -1,3 +1,5 @@
+<app-ai-status-banner />
+
 <div class="ai-panel">
   <div class="ai-panel-controls">
     <button type="button" class="btn btn-secondary btn-sm" [disabled]="loading()" (click)="suggest()">
@@ -5,11 +7,9 @@
     </button>
   </div>
 
+  <app-ai-error [error]="aiError()" />
   @if (error()) {
     <div class="alert alert-danger">{{ error() }}</div>
-    @if (manageUrl(); as url) {
-      <a class="btn btn-secondary ai-manage" [href]="url">Activer l'IA de cette application</a>
-    }
   }
 
   @if (suggestion(); as s) {

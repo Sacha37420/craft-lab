@@ -1,25 +1,15 @@
-"""Réponse uniforme d'une vue quand l'IA du lab échoue — chantier « modal-ia » (I3).
+"""Réponse uniforme d'une vue quand l'IA du lab échoue — chantier « modal-ia » (I3 v7).
 
-Forme : `{"code": "ai_<code>", "detail": <phrase fixe>, "manage_url"?: ...}` avec le
-statut HTTP de l'erreur (`ai_not_ready` 409, `ai_budget` 409, `ai_not_allowed` 403,
-`ai_warming` 503, `ai_timeout` 504, `ai_unavailable` 502, `ai_bad_response` 502).
-`manage_url` (« /oauth-hub/ai?app=craft-lab ») n'est présent que pour `not_ready` et
-`budget` : le frontend en fait un lien « Activer l'IA de cette application ».
-
-Le `detail` est celui de `LabAIError`, sauf si l'appelant en donne un autre (phrase
-de l'app, jamais un texte d'exception tiers).
+Mince enveloppe de `LabAIError.as_dict()` (api/lab_ai.py, copie commune) : le corps
+— `{"code": "ai_<code>", "detail", "manage_url"?, "manage_label"?, "state"?}` — et le
+statut HTTP viennent tous deux de l'erreur, jamais recalculés ici. Le frontend
+affiche `detail` et, si `manage_url` est présent, un lien dont le texte est
+`manage_label` (`shared/lab-ai/ai-error.component.ts`).
 """
 from rest_framework.response import Response
 
 from .lab_ai import LabAIError
 
 
-def ai_error_body(exc: LabAIError, detail: str | None = None) -> dict:
-    body = {'code': f'ai_{exc.code}', 'detail': detail or exc.detail}
-    if exc.manage_url:
-        body['manage_url'] = exc.manage_url
-    return body
-
-
-def ai_error_response(exc: LabAIError, detail: str | None = None) -> Response:
-    return Response(ai_error_body(exc, detail), status=exc.status)
+def ai_error_response(exc: LabAIError) -> Response:
+    return Response(exc.as_dict(), status=exc.status)

@@ -1,5 +1,8 @@
 import { Component, EventEmitter, inject, input, Output, signal } from '@angular/core';
-import { ApiService, CatalogueSuggestion, SuggestCategory, aiManageUrl } from '../../core/api.service';
+import { ApiService, CatalogueSuggestion, SuggestCategory } from '../../core/api.service';
+import { AiErrorComponent } from '../lab-ai/ai-error.component';
+import { AiStatusBannerComponent } from '../lab-ai/ai-status-banner.component';
+import { readAiError } from '../lab-ai/lab-ai';
 
 /**
  * Bouton « Suggérer avec l'IA » + aperçu de la proposition, réutilisé sur les
@@ -10,13 +13,15 @@ import { ApiService, CatalogueSuggestion, SuggestCategory, aiManageUrl } from '.
  * éditer/annuler avant d'enregistrer (même principe que l'assistant de
  * robot-lab : proposer, jamais persister directement).
  *
- * IA du lab (chantier « modal-ia ») : plus de choix de fournisseur ni de clé ;
- * si l'IA n'est pas activée pour ce compte, lien vers « Mes IA » d'oauth-hub.
+ * IA du lab (chantier « modal-ia ») : plus de choix de fournisseur ni de clé.
+ * Le panneau ouvre la fenêtre d'édition : il porte donc le bandeau d'état de l'IA
+ * (`<app-ai-status-banner />`, en tête de l'écran) ; une erreur `ai_*` est rendue par
+ * `<app-ai-error>` (phrase et lien venus du backend, aucun libellé écrit ici).
  */
 @Component({
   selector: 'app-ai-suggest-panel',
   standalone: true,
-  imports: [],
+  imports: [AiStatusBannerComponent, AiErrorComponent],
   templateUrl: './ai-suggest-panel.component.html',
 })
 export class AiSuggestPanelComponent {
@@ -28,22 +33,26 @@ export class AiSuggestPanelComponent {
   @Output() apply = new EventEmitter<CatalogueSuggestion>();
 
   loading = signal(false);
+  /** Message d'une erreur qui n'est pas une erreur d'IA (`ai_*`). */
   error = signal<string | null>(null);
-  /** Lien « Activer l'IA de cette application » (réponse `ai_not_ready` / `ai_budget`). */
-  manageUrl = signal<string | null>(null);
+  /** Erreur `ai_*` de la dernière demande, rendue par `<app-ai-error>`. */
+  aiError = signal<unknown>(null);
   suggestion = signal<CatalogueSuggestion | null>(null);
 
   suggest(): void {
     this.loading.set(true);
     this.error.set(null);
-    this.manageUrl.set(null);
+    this.aiError.set(null);
     this.suggestion.set(null);
     this.api.suggestCatalogueEntity(this.category(), this.partial()).subscribe({
       next: s => { this.suggestion.set(s); this.loading.set(false); },
       error: err => {
         this.loading.set(false);
-        this.manageUrl.set(aiManageUrl(err?.error));
-        this.error.set(err.error?.detail ?? `Erreur ${err.status}`);
+        if (readAiError(err)) {
+          this.aiError.set(err);
+        } else {
+          this.error.set(err.error?.detail ?? `Erreur ${err.status}`);
+        }
       },
     });
   }

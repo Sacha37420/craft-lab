@@ -24,7 +24,7 @@ from api import image_client, lab_ai
 from api.models import Item, SpriteAsset
 
 from .base import (
-    MANAGE_URL, MODAL_CHAT, MODAL_IMAGE, SECRETS, URL_CLE, CraftTestCase, Rep, cle_ok,
+    KEYS_URL, MANAGE_URL, MODAL_CHAT, MODAL_IMAGE, SECRETS, URL_CLE, CraftTestCase, Rep, cle_ok,
     hub_409, image, make_weapon, modal_image, modal_json, token,
 )
 
@@ -62,7 +62,24 @@ class VuesIATests(CraftTestCase):
                 self.assertEqual(r.status_code, 409, r.content)
                 self.assertEqual(r.json(), {'code': 'ai_not_ready',
                                             'detail': lab_ai._ERRORS['not_ready'][1],
-                                            'manage_url': MANAGE_URL})
+                                            'manage_url': MANAGE_URL,
+                                            'manage_label': "Activer l'IA de cette application"})
+                self.assertEqual(reseau.vers('modal'), [])
+
+    def test_ia_en_construction_409_suivre_la_construction(self):
+        """v7 : pendant la construction, l'app ne dit plus « pas activée »."""
+        for nom, vue in self.vues.items():
+            with self.subTest(nom):
+                reseau = self.reseau_ia(hub=[hub_409('not_ready', state='building')])
+                r = vue()
+                self.assertEqual(r.status_code, 409, r.content)
+                corps = r.json()
+                self.assertEqual(corps['code'], 'ai_not_ready')
+                self.assertEqual(corps['state'], 'building')
+                self.assertEqual(corps['manage_url'], MANAGE_URL)
+                self.assertEqual(corps['manage_label'], 'Suivre la construction')
+                self.assertIn('en cours de construction', corps['detail'])
+                self.assertEqual(corps, lab_ai.LabAIError('not_ready', 'building').as_dict())
                 self.assertEqual(reseau.vers('modal'), [])
 
     def test_budget_atteint_409_avec_lien(self):
@@ -71,7 +88,11 @@ class VuesIATests(CraftTestCase):
                 self.reseau_ia(hub=[hub_409('budget_reached')])
                 r = vue()
                 self.assertEqual(r.status_code, 409)
-                self.assertEqual((r.json()['code'], r.json()['manage_url']), ('ai_budget', MANAGE_URL))
+                corps = r.json()
+                self.assertEqual((corps['code'], corps['manage_url'], corps['manage_label']),
+                                 ('ai_budget', KEYS_URL, 'Voir ma consommation Modal'))
+                self.assertNotIn('state', corps)
+                self.assertNotIn('Activer', corps['manage_label'])
 
     def test_app_non_autorisee_403_sans_lien(self):
         for nom, vue in self.vues.items():
@@ -285,3 +306,47 @@ class MigrationPurgeTests(TransactionTestCase):
             for table in tables:
                 noms = [c.name for c in connection.introspection.get_table_description(cur, table)]
                 self.assertFalse([n for n in noms if 'api_key' in n or n == 'model_name'], table)
+
+
+class EtatIATests(CraftTestCase):
+    """`GET /api/ai-status/` (I3 v7, `lab_ai.status_view`) : ce que le bandeau affiche
+    avant tout appel d'IA. Jamais Modal, jamais la clé, jamais mis en cache."""
+
+    def etat(self, tok=None):
+        return self.call('get', '/api/ai-status/', token('alice') if tok is None else tok, tolere_500=True)
+
+    def test_prete(self):
+        reseau = self.reseau_ia()   # clé rendue par le faux oauth-hub
+        r = self.etat()
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {'ready': True, 'code': None, 'state': None})
+        self.assertEqual(r['Cache-Control'], 'no-store')
+        self.assertEqual(reseau.vers('modal'), [])
+        for secret in SECRETS:
+            self.assertNotIn(secret, r.content.decode())
+
+    def test_en_construction(self):
+        self.reseau_ia(hub=[hub_409('not_ready', state='building')])
+        r = self.etat()
+        self.assertEqual(r.status_code, 200, r.content)
+        corps = r.json()
+        self.assertEqual((corps['ready'], corps['code'], corps['state']), (False, 'not_ready', 'building'))
+        self.assertEqual((corps['manage_url'], corps['manage_label']), (MANAGE_URL, 'Suivre la construction'))
+
+    def test_budget(self):
+        self.reseau_ia(hub=[hub_409('budget_reached')])
+        corps = self.etat().json()
+        self.assertEqual((corps['ready'], corps['code']), (False, 'budget'))
+        self.assertEqual((corps['manage_url'], corps['manage_label']), (KEYS_URL, 'Voir ma consommation Modal'))
+
+    def test_hub_refuse_403(self):
+        self.reseau_ia(hub=[Rep(403, {'code': 'forbidden'})])
+        r = self.etat()
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()['code'], 'ai_not_allowed')
+        self.assertEqual(r['Cache-Control'], 'no-store')
+
+    def test_sans_jeton_ni_groupe_refuse(self):
+        self.assertIn(self.call('get', '/api/ai-status/').status_code, (401, 403))
+        self.assertEqual(self.etat(token('mallory', groups=['autre'])).status_code, 403)
+        self.assertEqual(self.reseau.appels, [])

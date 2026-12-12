@@ -133,6 +133,7 @@ MODAL_CHAT = 'https://faux--craft-lab-chat.modal.run'
 MODAL_IMAGE = 'https://faux--craft-lab-image.modal.run'
 URL_CLE = f'{HUB}/api/ai/{APP}/key'
 MANAGE_URL = f'/oauth-hub/ai?app={APP}'
+KEYS_URL = '/oauth-hub/keys'
 CLE_MODAL = 'ws-SECRET-modal-0123'
 SECRET_SERVICE = 'secret-du-compte-de-service'
 # Tout ce qui ne doit jamais sortir dans une réponse de l'API.
@@ -173,8 +174,8 @@ def cle_ok():
                      'endpoints': {'chat': MODAL_CHAT, 'image': MODAL_IMAGE}})
 
 
-def hub_409(code='not_ready'):
-    return Rep(409, {'code': code, 'detail': 'phrase du hub', 'state': None,
+def hub_409(code='not_ready', state=None):
+    return Rep(409, {'code': code, 'detail': 'phrase du hub', 'state': state,
                      'manage_url': '/oauth-hub/ai'})
 
 
