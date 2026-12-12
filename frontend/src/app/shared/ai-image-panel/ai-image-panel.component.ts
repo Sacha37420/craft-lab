@@ -1,10 +1,13 @@
 import { Component, EventEmitter, inject, input, OnInit, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  ApiService, CatalogueCategoryPath, GeneratedImage, SpriteAsset, SpriteAssetCategory, aiManageUrl,
+  ApiService, CatalogueCategoryPath, GeneratedImage, SpriteAsset, SpriteAssetCategory,
 } from '../../core/api.service';
 import { AuthBlobService } from '../../core/auth-blob.service';
 import { AuthSrcDirective } from '../auth-src.directive';
+import { AiErrorComponent } from '../lab-ai/ai-error.component';
+import { AiStatusBannerComponent } from '../lab-ai/ai-status-banner.component';
+import { readAiError } from '../lab-ai/lab-ai';
 
 /** Libellés d'affichage des catégories de la bibliothèque partagée (Lot 10) — 'monster-part' en est
  * délibérément exclu ici : une pièce de montage n'a pas de sens comme icône plate d'un objet du
@@ -47,11 +50,16 @@ interface SpriteLibraryCategoryGroup {
  * en interne — jamais automatique, jamais avant ce clic explicite (cf.
  * cahier des charges : « ne jamais écraser l'image existante avant
  * validation explicite »).
+ *
+ * IA du lab (chantier « modal-ia ») : le panneau porte le bandeau d'état de l'IA
+ * (`<app-ai-status-banner />`) en tête de la fenêtre où il s'affiche, sauf
+ * `[banner]="false"` quand un autre panneau de la même fenêtre l'affiche déjà (fiche
+ * d'un monstre). Une erreur `ai_*` est rendue par `<app-ai-error>`.
  */
 @Component({
   selector: 'app-ai-image-panel',
   standalone: true,
-  imports: [FormsModule, AuthSrcDirective],
+  imports: [FormsModule, AuthSrcDirective, AiStatusBannerComponent, AiErrorComponent],
   templateUrl: './ai-image-panel.component.html',
 })
 export class AiImagePanelComponent implements OnInit {
@@ -62,6 +70,8 @@ export class AiImagePanelComponent implements OnInit {
   itemId = input.required<number>();
   currentIconUrl = input<string | null | undefined>(null);
   promptSeed = input<string>('');
+  /** Bandeau d'état de l'IA en tête du panneau (faux si la fenêtre l'affiche déjà). */
+  banner = input<boolean>(true);
 
   @Output() applied = new EventEmitter<void>();
 
@@ -69,9 +79,10 @@ export class AiImagePanelComponent implements OnInit {
   loading = signal(false);
   applying = signal(false);
   uploading = signal(false);
+  /** Message d'une erreur qui n'est pas une erreur d'IA (`ai_*`). */
   error = signal<string | null>(null);
-  /** Lien « Activer l'IA de cette application » (réponse `ai_not_ready` / `ai_budget`). */
-  manageUrl = signal<string | null>(null);
+  /** Erreur `ai_*` de la dernière génération, rendue par `<app-ai-error>`. */
+  aiError = signal<unknown>(null);
   image = signal<GeneratedImage | null>(null);
   copied = signal(false);
 
@@ -166,13 +177,16 @@ export class AiImagePanelComponent implements OnInit {
     if (!this.prompt.trim()) return;
     this.loading.set(true);
     this.error.set(null);
-    this.manageUrl.set(null);
+    this.aiError.set(null);
     this.api.generateImage(this.prompt).subscribe({
       next: img => { this.image.set(img); this.loading.set(false); },
       error: err => {
         this.loading.set(false);
-        this.manageUrl.set(aiManageUrl(err?.error));
-        this.error.set(err.error?.detail ?? `Erreur ${err.status}`);
+        if (readAiError(err)) {
+          this.aiError.set(err);
+        } else {
+          this.error.set(err.error?.detail ?? `Erreur ${err.status}`);
+        }
       },
     });
   }

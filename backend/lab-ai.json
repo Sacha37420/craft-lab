@@ -1,6 +1,7 @@
 {
   "version": 1,
   "provider": "modal",
+  "title": "Craft Lab",
   "services": [
     {"name": "chat", "kind": "chat", "model": "qwen3-4b-instruct"},
     {"name": "image", "kind": "image", "model": "sdxl-turbo"}

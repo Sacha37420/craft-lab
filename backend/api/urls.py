@@ -1,6 +1,8 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from . import lab_ai
+
 from .views import (
     ArtifactViewSet,
     BlockViewSet,
@@ -40,6 +42,7 @@ router.register('rig-templates', RigTemplateViewSet, basename='rig-template')
 
 urlpatterns = [
     path('me/',          MeView.as_view()),
+    path('ai-status/', lab_ai.status_view),
     path('catalogue-assistant/suggest/', CatalogueAssistantView.as_view()),
     path('image-assistant/generate/', ImageAssistantView.as_view()),
     path('internal/verify-relay-ticket/', VerifyRelayTicketView.as_view()),

@@ -104,7 +104,7 @@
       </form>
 
       @if (editing()?.id) {
-        <app-ai-image-panel category="monsters" [itemId]="editing()!.id!" [currentIconUrl]="editing()!.icon_url"
+        <app-ai-image-panel category="monsters" [itemId]="editing()!.id!" [currentIconUrl]="editing()!.icon_url" [banner]="false"
                              [promptSeed]="imagePromptSeed(editing()!)" (applied)="onIconApplied()" />
 
         <app-monster-builder [itemId]="editing()!.id!" [monster]="editing()!" [initialRig]="editing()!.rig" (applied)="onIconApplied()" />

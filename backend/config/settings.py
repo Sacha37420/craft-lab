@@ -6,9 +6,11 @@ from decouple import config
 
 # ── Sécurité ──────────────────────────────────────────────────────────────────
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-craft_lab-change-in-production')
-# Clé du coffre (api/fields.py — clés d'API des fournisseurs IA) — distincte de
-# SECRET_KEY, sans valeur par défaut : un secret chiffré ne doit jamais dépendre
-# d'une clé qu'on fait tourner.
+# Clé du coffre (api/fields.py) — distincte de SECRET_KEY, sans valeur par défaut :
+# un secret chiffré ne doit jamais dépendre d'une clé qu'on fait tourner.
+# Plus aucun modèle ne s'en sert depuis le 2026-12-12 (clés d'IA purgées par
+# 0023_purger_cles_ia, chantier modal-ia), mais la migration 0021_rechiffrer_coffre
+# la lit encore s'il reste des lignes à rechiffrer : elle reste donc exigée.
 VAULT_ENCRYPTION_KEY = config('VAULT_ENCRYPTION_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
@@ -210,5 +212,6 @@ LAB_AI_OAUTH_HUB_URL = config('LAB_AI_OAUTH_HUB_URL', default='http://oauth-hub-
 LAB_AI_SERVICE_CLIENT_ID = config('LAB_AI_SERVICE_CLIENT_ID', default=config('KEYCLOAK_ADMIN_CLIENT_ID', default=''))
 LAB_AI_SERVICE_CLIENT_SECRET = config('LAB_AI_SERVICE_CLIENT_SECRET', default=config('KEYCLOAK_ADMIN_CLIENT_SECRET', default=''))
 LAB_AI_KEYCLOAK_TOKEN_URL = config('LAB_AI_KEYCLOAK_TOKEN_URL', default='http://keycloak:8080/realms/ssolab/protocol/openid-connect/token')
-LAB_AI_WAIT_S = config('LAB_AI_WAIT_S', default=90, cast=int)
-LAB_AI_TIMEOUT_S = config('LAB_AI_TIMEOUT_S', default=120, cast=int)
+# 55 + 55 : sous le `timeout = 120` de gunicorn (contrat modal-ia v7).
+LAB_AI_WAIT_S = config('LAB_AI_WAIT_S', default=55, cast=int)
+LAB_AI_TIMEOUT_S = config('LAB_AI_TIMEOUT_S', default=55, cast=int)
