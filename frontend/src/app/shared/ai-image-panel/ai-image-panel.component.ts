@@ -1,8 +1,7 @@
 import { Component, EventEmitter, inject, input, OnInit, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import {
-  ApiService, CatalogueCategoryPath, GeneratedImage, ImageProvider, SpriteAsset, SpriteAssetCategory,
+  ApiService, CatalogueCategoryPath, GeneratedImage, SpriteAsset, SpriteAssetCategory, aiManageUrl,
 } from '../../core/api.service';
 import { AuthBlobService } from '../../core/auth-blob.service';
 import { AuthSrcDirective } from '../auth-src.directive';
@@ -29,7 +28,7 @@ interface SpriteLibraryCategoryGroup {
  * Icône/texture d'une entité du catalogue (Lot 3, cahier des charges
  * section 2) — réutilisé sur les 5 pages d'édition. Quatre façons d'obtenir
  * une image, jamais mélangées :
- *   1. `generate()` — un fournisseur configuré (Gemini/Mistral/OpenAI)
+ *   1. `generate()` — l'IA du lab (service `image`, Modal par oauth-hub)
  *      produit une prévisualisation ; rien n'est écrit dans storage à cette
  *      étape.
  *   2. `copyPrompt()` — l'utilisateur préfère produire l'image ailleurs
@@ -52,7 +51,7 @@ interface SpriteLibraryCategoryGroup {
 @Component({
   selector: 'app-ai-image-panel',
   standalone: true,
-  imports: [FormsModule, RouterLink, AuthSrcDirective],
+  imports: [FormsModule, AuthSrcDirective],
   templateUrl: './ai-image-panel.component.html',
 })
 export class AiImagePanelComponent implements OnInit {
@@ -66,13 +65,13 @@ export class AiImagePanelComponent implements OnInit {
 
   @Output() applied = new EventEmitter<void>();
 
-  provider: ImageProvider = 'gemini';
   prompt = '';
   loading = signal(false);
   applying = signal(false);
   uploading = signal(false);
   error = signal<string | null>(null);
-  needsConfig = signal(false);
+  /** Lien « Activer l'IA de cette application » (réponse `ai_not_ready` / `ai_budget`). */
+  manageUrl = signal<string | null>(null);
   image = signal<GeneratedImage | null>(null);
   copied = signal(false);
 
@@ -87,8 +86,8 @@ export class AiImagePanelComponent implements OnInit {
     const seed = this.promptSeed();
     // Suffixe technique commun, ajouté une seule fois ici (pas dans chaque describe*ForPrompt du
     // catalogue, cf. shared/image-prompt.ts) — écrit pour rester utilisable tel quel copié-collé
-    // dans un générateur externe (ChatGPT/GPT-image, Midjourney...), pas seulement les 3
-    // fournisseurs configurés dans l'app : d'où les précisions explicites sur le fond transparent,
+    // dans un générateur externe (ChatGPT/GPT-image, Midjourney...), pas seulement l'IA
+    // du lab : d'où les précisions explicites sur le fond transparent,
     // le cadrage et l'absence de texte, qu'un simple "fond transparent" laisse trop souvent ignorer.
     this.prompt = seed
       ? `${seed}. Icône de jeu 2D façon Terraria, style illustré/vectoriel cohérent, contour net, `
@@ -167,12 +166,12 @@ export class AiImagePanelComponent implements OnInit {
     if (!this.prompt.trim()) return;
     this.loading.set(true);
     this.error.set(null);
-    this.needsConfig.set(false);
-    this.api.generateImage(this.prompt, this.provider).subscribe({
+    this.manageUrl.set(null);
+    this.api.generateImage(this.prompt).subscribe({
       next: img => { this.image.set(img); this.loading.set(false); },
       error: err => {
         this.loading.set(false);
-        this.needsConfig.set(err.status === 409);
+        this.manageUrl.set(aiManageUrl(err?.error));
         this.error.set(err.error?.detail ?? `Erreur ${err.status}`);
       },
     });

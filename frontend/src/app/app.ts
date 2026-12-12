@@ -41,8 +41,6 @@ export class AppComponent {
     { kind: 'link', path: '/catalogue/cartes',       label: 'Cartes',              abbr: 'Ca' },
     { kind: 'link', path: '/catalogue/portails',     label: 'Portails',            abbr: 'Po' },
     { kind: 'link', path: '/catalogue/bibliotheque', label: 'Bibliothèque',        abbr: 'Bi' },
-    { kind: 'section', label: 'Compte' },
-    { kind: 'link', path: '/parametrage', label: 'Paramétrage', abbr: 'Pa' },
   ];
 
   @ViewChild('closeBtn') private closeBtnRef?: ElementRef<HTMLButtonElement>;

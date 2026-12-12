@@ -9,7 +9,6 @@ import { MonstersComponent } from './pages/catalogue/monsters/monsters.component
 import { MapsComponent } from './pages/catalogue/maps/maps.component';
 import { PortalsComponent } from './pages/catalogue/portals/portals.component';
 import { BibliothequeComponent } from './pages/catalogue/bibliotheque/bibliotheque.component';
-import { ParametrageComponent } from './pages/parametrage/parametrage.component';
 
 export const routes: Routes = [
   { path: '',        redirectTo: 'jouer', pathMatch: 'full' },
@@ -27,6 +26,8 @@ export const routes: Routes = [
     path: 'jouer',
     loadComponent: () => import('./pages/play/play.component').then(m => m.PlayComponent),
   },
-  { path: 'parametrage', component: ParametrageComponent },
+  // Ancienne page de saisie des clés Claude/Mistral/Gemini/OpenAI, retirée (chantier
+  // « modal-ia » : l'IA s'active dans oauth-hub) : un favori ramène à l'accueil.
+  { path: 'parametrage', redirectTo: 'jouer' },
   { path: '**',      redirectTo: 'jouer' },
 ];

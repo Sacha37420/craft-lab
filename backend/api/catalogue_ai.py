@@ -163,8 +163,11 @@ def _catalogue_excerpt(category: str, limit: int = 15) -> str:
     return '\n'.join(lines) if lines else '(catalogue vide pour cette catégorie pour le moment)'
 
 
-def suggest(owner_email: str, provider: str, category: str, partial: dict) -> dict:
-    """Renvoie {name, description, rationale, **stats} pour la catégorie donnée."""
+def suggest(category: str, partial: dict, *, user_token) -> dict:
+    """Renvoie {name, description, rationale, **stats} pour la catégorie donnée.
+
+    `user_token` : jeton Keycloak de la personne qui demande (elle paie l'appel).
+    Lève `lab_ai.LabAIError`."""
     if category not in CATEGORY_SPECS:
         raise ValueError(f"Catégorie inconnue : {category}")
     spec = CATEGORY_SPECS[category]
@@ -200,4 +203,4 @@ def suggest(owner_email: str, provider: str, category: str, partial: dict) -> di
         },
         'required': ['name', 'description', 'rationale', *spec['required']],
     }
-    return complete_json(owner_email, provider, system, message, schema)
+    return complete_json(system, message, schema, user_token=user_token)

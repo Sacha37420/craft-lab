@@ -14,11 +14,6 @@
   </div>
 
   <div class="ai-panel-controls">
-    <select [(ngModel)]="provider" name="imageProvider">
-      <option value="gemini">Gemini</option>
-      <option value="mistral">Mistral</option>
-      <option value="openai">OpenAI</option>
-    </select>
     <button type="button" class="btn btn-secondary btn-sm" [disabled]="loading() || !prompt.trim()" (click)="generate()">
       {{ loading() ? 'Génération…' : (image() ? '↻ Régénérer' : "✨ Générer avec l'IA") }}
     </button>
@@ -30,13 +25,11 @@
     Ou générez l'image avec un autre outil à partir de ce prompt, puis importez le fichier obtenu ci-dessous.
   </p>
 
-  @if (needsConfig()) {
-    <p class="hint">
-      Aucune clé configurée pour ce fournisseur —
-      <a routerLink="/parametrage">configurez-la dans Paramétrage</a>.
-    </p>
-  } @else if (error()) {
+  @if (error()) {
     <div class="alert alert-danger">{{ error() }}</div>
+    @if (manageUrl(); as url) {
+      <a class="btn btn-secondary ai-manage" [href]="url">Activer l'IA de cette application</a>
+    }
   }
 
   @if (image()) {

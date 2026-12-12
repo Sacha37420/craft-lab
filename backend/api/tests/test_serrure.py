@@ -10,7 +10,7 @@ from api.views import VerifyRelayTicketView
 from .base import AUTRE_RSA, CLE_RELAIS, CraftTestCase, make_weapon, make_world, token
 
 LECTURES = [
-    '/api/me/', '/api/ai-config/claude/',
+    '/api/me/',
     '/api/items/', '/api/status-effects/', '/api/weapons/', '/api/projectiles/',
     '/api/artifacts/', '/api/tools/', '/api/blocks/', '/api/monsters/',
     '/api/game-maps/', '/api/depth-tiers/', '/api/portals/', '/api/worlds/',
@@ -45,7 +45,6 @@ class PorteTests(CraftTestCase):
             ('delete', f'/api/weapons/{self.arme.pk}/'),
             ('post', f'/api/weapons/{self.arme.pk}/icon/'),
             ('post', '/api/sprite-assets/'),
-            ('put', '/api/ai-config/claude/'),
             ('post', '/api/catalogue-assistant/suggest/'),
             ('post', '/api/image-assistant/generate/'),
         ]

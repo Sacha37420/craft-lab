@@ -1,10 +1,8 @@
-"""Chantier « failles » (2026-10-31) : coffre des clés IA, envois bornés, comptes d'exemple.
+"""Chantier « failles » (2026-10-31) : envois bornés, comptes d'exemple.
 
 Tenu ici :
-  • F7/I3 — les clés IA sont chiffrées par `VAULT_ENCRYPTION_KEY`, plus par une
-    clé dérivée de `SECRET_KEY` ; l'ancien chiffrement et les valeurs en clair
-    historiques se relisent puis sont rechiffrés par la migration 0021 ; une
-    valeur indéchiffrable se lit comme absente et reste intacte en base ;
+  • (F7/I3 — coffre des clés IA : retiré avec les clés elles-mêmes, chantier
+    « modal-ia », migrations 0023 et 0024 ; cf. test_ia_du_lab.py) ;
   • F9 — une icône ou un sprite fait au plus 10 485 760 octets (413, avant tout
     appel à storage, et avant toute lecture du corps quand `Content-Length` le
     dit déjà) et doit se décoder entièrement par Pillow (400 sinon) ;
@@ -14,135 +12,21 @@ Tenu ici :
 from __future__ import annotations
 
 import base64
-import hashlib
 import importlib
 import struct
 import zlib
-from types import SimpleNamespace
 from unittest import mock
 
-from cryptography.fernet import Fernet, InvalidToken
 from django.apps import apps as django_apps
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection
-from django.test import override_settings
 
-from api import fields, limits
-from api.models import AIProviderConfig, Department, Item, Monster, SpriteAsset, UserRecord, World
+from api import limits
+from api.models import Department, Item, Monster, SpriteAsset, UserRecord, World
 
-from .base import CLE_COFFRE, CraftTestCase, image, make_monster, make_weapon, token
+from .base import CraftTestCase, image, make_monster, make_weapon, token
 
-coffre_0021 = importlib.import_module('api.migrations.0021_rechiffrer_coffre')
 comptes_0022 = importlib.import_module('api.migrations.0022_retirer_comptes_exemple')
-
-
-# ── F7 / I3 — coffre ──────────────────────────────────────────────────────────
-def ancienne_cle() -> Fernet:
-    """Le chiffrement d'avant le chantier, refait ici à partir du SECRET_KEY des réglages."""
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest()))
-
-
-def brut(pk: int) -> str:
-    with connection.cursor() as cur:
-        cur.execute('SELECT api_key FROM ai_provider_configs WHERE id = %s', [pk])
-        return cur.fetchone()[0]
-
-
-def poser_brut(pk: int, valeur: str) -> None:
-    with connection.cursor() as cur:
-        cur.execute('UPDATE ai_provider_configs SET api_key = %s WHERE id = %s', [valeur, pk])
-
-
-def migrer_coffre() -> dict:
-    return coffre_0021.rechiffrer(django_apps, SimpleNamespace(connection=connection))
-
-
-class CoffreTests(CraftTestCase):
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.conf = AIProviderConfig.objects.create(owner_email='alice@ssolab.local', provider='claude')
-
-    def relue(self) -> str:
-        return AIProviderConfig.objects.get(pk=self.conf.pk).api_key
-
-    def assertSousLaSeuleNouvelleCle(self, valeur: str) -> None:
-        stocke = brut(self.conf.pk)
-        self.assertEqual(Fernet(CLE_COFFRE).decrypt(stocke.encode()).decode(), valeur)
-        with self.assertRaises(InvalidToken):
-            ancienne_cle().decrypt(stocke.encode())
-
-    def test_une_nouvelle_valeur_est_chiffree_par_la_cle_du_coffre(self):
-        self.conf.api_key = 'sk-nouvelle'
-        self.conf.save()
-        self.assertSousLaSeuleNouvelleCle('sk-nouvelle')
-
-    def test_l_ancien_chiffrement_se_relit_puis_est_rechiffre(self):
-        poser_brut(self.conf.pk, ancienne_cle().encrypt(b'sk-ancienne').decode())
-        self.assertEqual(self.relue(), 'sk-ancienne')
-        compte = migrer_coffre()
-        self.assertEqual(compte[fields.REWRITTEN], 1)
-        self.assertSousLaSeuleNouvelleCle('sk-ancienne')
-        self.assertEqual(self.relue(), 'sk-ancienne')
-
-    def test_une_valeur_historique_en_clair_se_relit_puis_est_chiffree(self):
-        poser_brut(self.conf.pk, 'sk-en-clair-historique')
-        self.assertEqual(self.relue(), 'sk-en-clair-historique')
-        migrer_coffre()
-        self.assertTrue(brut(self.conf.pk).startswith('gAAAAA'))
-        self.assertSousLaSeuleNouvelleCle('sk-en-clair-historique')
-
-    def test_une_valeur_indechiffrable_se_lit_comme_absente_et_reste_intacte(self):
-        perdue = Fernet(Fernet.generate_key()).encrypt(b'sk-perdue').decode()
-        poser_brut(self.conf.pk, perdue)
-        with self.assertLogs('api.fields', 'WARNING') as journal:
-            self.assertEqual(self.relue(), '')
-        self.assertNotIn(perdue, '\n'.join(journal.output))
-        self.assertIn('AIProviderConfig.api_key', '\n'.join(journal.output))
-
-        with self.assertLogs('api.fields', 'WARNING') as journal:
-            compte = migrer_coffre()
-        self.assertEqual((compte[fields.UNREADABLE], compte[fields.REWRITTEN]), (1, 0))
-        self.assertEqual(brut(self.conf.pk), perdue)          # jamais écrasée par ''
-        self.assertNotIn(perdue, '\n'.join(journal.output))
-
-        # Et l'API la dit « non configurée » — pas un texte chiffré présenté comme une clé.
-        resp = self.get('/api/ai-config/claude/', token('alice'))
-        self.assertEqual(resp.json()['has_key'], False)
-
-    def test_une_valeur_deja_sous_la_nouvelle_cle_n_est_pas_reecrite(self):
-        self.conf.api_key = 'sk-deja'
-        self.conf.save()
-        avant = brut(self.conf.pk)
-        compte = migrer_coffre()
-        self.assertEqual((compte[fields.ALREADY_NEW], compte[fields.REWRITTEN]), (1, 0))
-        self.assertEqual(brut(self.conf.pk), avant)
-
-    def test_faire_tourner_secret_key_ne_detruit_plus_les_cles(self):
-        self.conf.api_key = 'sk-durable'
-        self.conf.save()
-        with override_settings(SECRET_KEY='une-toute-autre-cle-django'):
-            self.assertEqual(self.relue(), 'sk-durable')
-
-    def test_sans_cle_de_coffre_rien_ne_se_chiffre(self):
-        with override_settings(VAULT_ENCRYPTION_KEY=''):
-            with self.assertRaises(RuntimeError):
-                fields.encrypt('sk')
-
-    def test_aucune_reponse_d_api_ne_porte_la_cle(self):
-        tok = token('alice')
-        reponses = [
-            self.call('put', '/api/ai-config/claude/', tok, {'api_key': 'sk-SECRETE-ALICE', 'model_name': 'm'}),
-            self.get('/api/ai-config/claude/', tok),
-            self.get('/api/ai-config/mistral/', tok),
-        ]
-        stocke = brut(self.conf.pk)
-        for resp in reponses:
-            corps = resp.content.decode()
-            self.assertEqual(resp.status_code, 200, corps)
-            for interdit in ('sk-SECRETE-ALICE', stocke, CLE_COFFRE, 'api_key'):
-                self.assertNotIn(interdit, corps)
 
 
 # ── F9 — envois d'icônes et de sprites ────────────────────────────────────────
@@ -279,7 +163,6 @@ class ComptesExempleTests(CraftTestCase):
 
     def test_rien_n_est_retire_si_un_compte_d_exemple_a_cree_quelque_chose(self):
         traces = {
-            'cle_ia': lambda: AIProviderConfig.objects.create(owner_email='bob@example.com', provider='claude'),
             'partie': lambda: World.objects.create(name='p', seed=1, generation_rules={},
                                                    created_by_email='charlie@example.com'),
             'objet': lambda: Item.objects.create(name='x', category=Item.Category.BLOCK,

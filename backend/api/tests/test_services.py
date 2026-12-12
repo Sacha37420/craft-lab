@@ -1,23 +1,20 @@
-"""Ce qui sort de l'app : le service `storage` et les fournisseurs IA.
+"""Ce qui sort de l'app : le service `storage` (l'IA du lab : test_ia_du_lab.py).
 
 Tenu ici :
   • vers `storage`, c'est le jeton de l'utilisateur courant qui est transmis, tel
     quel, et le chemin du fichier est décidé par le serveur, jamais par le client ;
-  • une clé de fournisseur IA appartient à un utilisateur : chiffrée en base,
-    jamais relue par l'API, jamais utilisée pour la requête d'un autre.
 """
 from __future__ import annotations
 
 import base64
-import json
 
 import requests
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from api.models import AIProviderConfig, Item, Monster, SpriteAsset
+from api.models import Item, Monster, SpriteAsset
 
 from .base import (
-    STORAGE, CraftTestCase, colonnes_brutes, image, make_block, make_monster, make_weapon,
+    STORAGE, CraftTestCase, image, make_monster, make_weapon,
     reponse, token,
 )
 
@@ -300,177 +297,3 @@ class BibliothequeTests(CraftTestCase):
         self.assertEqual(noms(tag='rouge'), ['B'])
         self.assertEqual(noms(slot_hint='body'), ['B'])
         self.assertEqual(noms(search='cas'), ['Casque'])
-
-
-def cle(uid: str, provider: str, valeur: str, model: str = '') -> AIProviderConfig:
-    return AIProviderConfig.objects.create(
-        owner_email=f'{uid}@ssolab.local', provider=provider, api_key=valeur, model_name=model)
-
-
-class ClesIATests(CraftTestCase):
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.alice = token('alice')
-        self.bob = token('bob', ['amis'])
-
-    def test_la_cle_s_ecrit_mais_ne_se_relit_pas(self):
-        resp = self.call('put', '/api/ai-config/claude/', self.alice,
-                         {'api_key': 'sk-CLE-EN-CLAIR-ALICE', 'model_name': 'modele-x'})
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json()['has_key'], True)
-        self.assertNotIn('api_key', resp.json())
-        relu = self.get('/api/ai-config/claude/', self.alice)
-        self.assertNotIn('EN-CLAIR', relu.content.decode())
-        self.assertEqual((relu.json()['has_key'], relu.json()['model_name']), (True, 'modele-x'))
-
-    def test_la_cle_est_chiffree_en_base(self):
-        self.call('put', '/api/ai-config/claude/', self.alice, {'api_key': 'sk-CLE-EN-CLAIR-ALICE'})
-        self.assertNotIn('EN-CLAIR', colonnes_brutes('ai_provider_configs'))
-        self.assertEqual(AIProviderConfig.objects.get().api_key, 'sk-CLE-EN-CLAIR-ALICE')
-
-    def test_chacun_sa_cle(self):
-        self.call('put', '/api/ai-config/claude/', self.alice, {'api_key': 'sk-alice'})
-        vu_par_bob = self.get('/api/ai-config/claude/', self.bob).json()
-        self.assertEqual(vu_par_bob['has_key'], False)
-        self.call('put', '/api/ai-config/claude/', self.bob,
-                  {'api_key': 'sk-bob', 'owner_email': 'alice@ssolab.local', 'provider': 'mistral'})
-        cles = {(c.owner_email, c.provider): c.api_key for c in AIProviderConfig.objects.all()}
-        self.assertEqual(cles, {('alice@ssolab.local', 'claude'): 'sk-alice',
-                                ('bob@ssolab.local', 'claude'): 'sk-bob'})
-
-    def test_modifier_le_modele_ne_touche_pas_a_la_cle(self):
-        self.call('put', '/api/ai-config/claude/', self.alice, {'api_key': 'sk-alice'})
-        self.call('put', '/api/ai-config/claude/', self.alice, {'model_name': 'autre'})
-        self.assertEqual(AIProviderConfig.objects.get().api_key, 'sk-alice')
-
-    def test_fournisseur_inconnu(self):
-        for method in ('get', 'put'):
-            with self.subTest(method=method):
-                self.assertEqual(self.call(method, '/api/ai-config/skynet/', self.alice).status_code, 404)
-        self.assertEqual(AIProviderConfig.objects.count(), 0)
-
-
-class AssistantsTests(CraftTestCase):
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.alice = token('alice')
-        self.bob = token('bob', ['amis'])
-        self.appels = []
-
-    def faux_texte(self, reponse_ia):
-        def appel(api_key, model, system, message, schema, history):
-            self.appels.append({'api_key': api_key, 'model': model, 'system': system,
-                                'message': message, 'schema': schema})
-            if isinstance(reponse_ia, list):
-                suivant = reponse_ia.pop(0)
-                if isinstance(suivant, Exception):
-                    raise suivant
-                return suivant
-            return reponse_ia
-        return appel
-
-    def suggerer(self, tok=None, **data):
-        corps = {'category': 'weapon', 'provider': 'claude', 'partial': {'name': 'Arc'}, **data}
-        return self.call('post', '/api/catalogue-assistant/suggest/', tok or self.alice, corps,
-                         tolere_500=True)
-
-    # ── Assistant texte ───────────────────────────────────────────────────────
-    def test_la_suggestion_utilise_la_cle_de_l_appelant_et_ne_persiste_rien(self):
-        cle('alice', 'claude', 'sk-alice', 'modele-alice')
-        cle('bob', 'claude', 'sk-bob')
-        make_weapon('Épée du catalogue')
-        proposition = {'name': 'Arc long', 'description': 'd', 'rationale': 'r',
-                       'style': 'ranged', 'damage': 6}
-        self.ia_texte('claude', self.faux_texte(json.dumps(proposition)))
-        resp = self.suggerer()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json(), proposition)
-        appel, = self.appels
-        self.assertEqual((appel['api_key'], appel['model']), ('sk-alice', 'modele-alice'))
-        # Le catalogue existant sert de contexte ; la saisie en cours part dans le message.
-        self.assertIn('Épée du catalogue', appel['system'])
-        self.assertIn('Arc', appel['message'])
-        self.assertEqual(set(appel['schema']['required']),
-                         {'name', 'description', 'rationale', 'style', 'damage'})
-        # Rien n'est écrit : c'est l'utilisateur qui enregistre.
-        self.assertEqual(list(Item.objects.values_list('name', flat=True)), ['Épée du catalogue'])
-
-    def test_sans_cle_personnelle_pas_d_appel(self):
-        """La clé d'alice ne sert jamais la requête de bob."""
-        cle('alice', 'claude', 'sk-alice')
-        cle('bob', 'claude', '')
-        self.ia_texte('claude', self.faux_texte('{}'))
-        resp = self.suggerer(self.bob)
-        self.assertEqual(resp.status_code, 409)
-        self.assertEqual(self.appels, [])
-
-    def test_categorie_ou_fournisseur_inconnu(self):
-        cle('alice', 'claude', 'sk-alice')
-        for data in ({'category': 'vaisseau'}, {'category': None}, {'provider': 'skynet'},
-                     {'provider': None}):
-            with self.subTest(data=data):
-                self.assertEqual(self.suggerer(**data).status_code, 404)
-
-    def test_echec_du_fournisseur_rendu_en_502(self):
-        cle('alice', 'claude', 'sk-alice')
-        for nom, reponse_ia in (('json_invalide', ['pas du json']),
-                                ('cle_refusee', [RuntimeError('401 invalid x-api-key')])):
-            with self.subTest(cas=nom):
-                self.ia_texte('claude', self.faux_texte(reponse_ia))
-                resp = self.suggerer()
-                self.assertEqual(resp.status_code, 502)
-                self.assertNotIn('sk-alice', resp.content.decode())
-        self.attente.assert_not_called()          # une clé refusée ne se retente pas
-
-    def test_erreur_passagere_retentee_puis_abandonnee(self):
-        cle('alice', 'claude', 'sk-alice')
-        self.ia_texte('claude', self.faux_texte([RuntimeError('429 rate limit'), '{"name": "ok"}']))
-        self.assertEqual(self.suggerer().json(), {'name': 'ok'})
-        self.assertEqual(self.attente.call_count, 1)
-
-        self.attente.reset_mock()
-        self.appels.clear()
-        self.ia_texte('claude', self.faux_texte([RuntimeError('503')] * 5))
-        self.assertEqual(self.suggerer().status_code, 502)
-        self.assertEqual(len(self.appels), 3)     # un essai et deux reprises, pas davantage
-
-    def test_fournisseur_d_images_demande_en_texte(self):
-        """`gemini` et `openai` sont des fournisseurs valides, mais d'images
-        seulement : refus lisible (400), avec ou sans clé, au lieu d'un KeyError."""
-        cle('alice', 'gemini', 'cle-gemini')
-        for provider in ('gemini', 'openai'):
-            with self.subTest(provider=provider):
-                resp = self.suggerer(provider=provider)
-                self.assertEqual(resp.status_code, 400)
-                self.assertIn('provider', resp.json())
-        self.assertEqual(self.appels, [])
-
-    # ── Assistant image ───────────────────────────────────────────────────────
-    def generer(self, tok=None, **data):
-        corps = {'prompt': 'un bloc de pierre', 'provider': 'gemini', **data}
-        return self.call('post', '/api/image-assistant/generate/', tok or self.alice, corps)
-
-    def test_l_image_est_rendue_sans_etre_enregistree(self):
-        cle('alice', 'gemini', 'cle-gemini-alice')
-        vus = []
-
-        def faux(api_key, model, prompt):
-            vus.append((api_key, prompt))
-            return PNG, 'image/png'
-        self.ia_image('gemini', faux)
-        resp = self.generer()
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json(), {'image_base64': PNG_B64, 'mime_type': 'image/png'})
-        self.assertEqual(vus, [('cle-gemini-alice', 'un bloc de pierre')])
-        # Ni dépôt dans storage, ni fiche : rien avant « Utiliser cette image ».
-        self.storage_post.assert_not_called()
-        self.assertEqual(SpriteAsset.objects.count(), 0)
-
-    def test_generation_refusee(self):
-        cle('alice', 'gemini', 'cle-gemini-alice')
-        self.assertEqual(self.generer(prompt='   ').status_code, 400)
-        self.assertEqual(self.generer(provider='claude').status_code, 404)      # pas un fournisseur d'images
-        self.assertEqual(self.generer(self.bob).status_code, 409)               # bob n'a pas de clé
-        self.assertEqual(self.generer(provider='openai').status_code, 409)

@@ -13,14 +13,12 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import catalogue_ai
-from .ai_client import TEXT_PROVIDERS, AIError, AINotConfigured
-from .image_client import IMAGE_PROVIDERS, generate_image
+from . import catalogue_ai, lab_ai
+from .ai_errors import ai_error_response
+from .image_client import generate_image
 from . import limits
 from .storage_client import StorageClientError, upload_bytes
 from .models import (
-    PROVIDER_CHOICES,
-    AIProviderConfig,
     Artifact,
     ArtifactEffect,
     Block,
@@ -49,7 +47,6 @@ from .models import (
     World,
 )
 from .serializers import (
-    AIProviderConfigSerializer,
     ArtifactEffectSerializer,
     ArtifactSerializer,
     BlockDropSerializer,
@@ -77,8 +74,6 @@ from .serializers import (
     WorldDetailSerializer,
     WorldSerializer,
 )
-
-_VALID_PROVIDERS = {key for key, _ in PROVIDER_CHOICES}
 
 # Borne haute de `segment_count` (apply-template) : celle du champ « Nombre de
 # segments » de l'interface (monster-builder.component.html, max="20").
@@ -133,95 +128,61 @@ class MeView(APIView):
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-class AIProviderConfigView(APIView):
-    """
-    GET/PUT /api/ai-config/<provider>/ — configuration IA de l'utilisateur
-    courant pour un fournisseur donné (claude ou mistral). Repris tel quel du
-    patron robot-lab.
-    """
-
-    def _get_or_create(self, request, provider):
-        if provider not in _VALID_PROVIDERS:
-            raise NotFound(f"Fournisseur inconnu : '{provider}'.")
-        config, _ = AIProviderConfig.objects.get_or_create(
-            owner_email=request.user.email, provider=provider,
-        )
-        return config
-
-    def get(self, request, provider):
-        config = self._get_or_create(request, provider)
-        return Response(AIProviderConfigSerializer(config).data)
-
-    def put(self, request, provider):
-        config = self._get_or_create(request, provider)
-        serializer = AIProviderConfigSerializer(config, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(AIProviderConfigSerializer(config).data)
-
-
 class CatalogueAssistantView(APIView):
     """
     POST /api/catalogue-assistant/suggest/ — suggestion IA (nom, description,
     stats) pour la catégorie et les champs déjà saisis fournis dans le corps
-    (`{category, provider, partial}`). Ne persiste rien : c'est au frontend
+    (`{category, partial}`). Ne persiste rien : c'est au frontend
     d'appliquer, ou non, la suggestion au formulaire avant un enregistrement
     explicite (même principe que l'assistant de robot-lab).
+
+    IA du lab (chantier « modal-ia ») : service `chat`, payé par la personne
+    (son jeton). Un champ `provider` envoyé par un ancien frontend est ignoré.
+    Échec de l'IA : `{code: "ai_<code>", detail, manage_url?}` (api/ai_errors.py).
     """
 
     def post(self, request):
         category = request.data.get('category')
-        provider = request.data.get('provider')
         partial = request.data.get('partial') or {}
 
         if category not in catalogue_ai.CATEGORY_SPECS:
             raise NotFound(f"Catégorie inconnue : '{category}'.")
-        if provider not in _VALID_PROVIDERS:
-            raise NotFound(f"Fournisseur inconnu : '{provider}'.")
-        if provider not in TEXT_PROVIDERS:
-            # Fournisseur d'images seulement : sans ce refus, KeyError (500).
-            raise ValidationError(
-                {'provider': f"'{provider}' ne génère que des images — choisissez "
-                             f"{' ou '.join(sorted(TEXT_PROVIDERS))} pour une suggestion de texte."},
-            )
 
         try:
-            result = catalogue_ai.suggest(request.user.email, provider, category, partial)
-        except AINotConfigured as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
-        except AIError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+            result = catalogue_ai.suggest(category, partial, user_token=request.auth)
+        except lab_ai.LabAIError as exc:
+            return ai_error_response(exc)
 
         return Response(result)
 
 
 class ImageAssistantView(APIView):
     """
-    POST /api/image-assistant/generate/ — génère une image (`{prompt,
-    provider}`, provider parmi gemini/mistral/openai) et la renvoie en
-    base64, sans rien persister (cf. cahier des charges section 2 : « ne
-    jamais écraser l'image existante avant validation explicite »). L'upload
-    effectif vers storage + association à l'entité se fait séparément, via
-    l'action `icon` du ViewSet concerné (`ItemCategoryViewSetMixin`), au
-    clic sur « Utiliser cette image » — ou via un upload manuel direct sur
-    cette même action, pour l'utilisateur qui préfère produire l'image
-    ailleurs (autre outil IA, dessin...) et l'importer telle quelle.
+    POST /api/image-assistant/generate/ — génère une image (`{prompt}`) et la
+    renvoie en base64, sans rien persister (cf. cahier des charges section 2 :
+    « ne jamais écraser l'image existante avant validation explicite »).
+    L'upload effectif vers storage + association à l'entité se fait
+    séparément, via l'action `icon` du ViewSet concerné
+    (`ItemCategoryViewSetMixin`), au clic sur « Utiliser cette image » — ou
+    via un upload manuel direct sur cette même action, pour l'utilisateur qui
+    préfère produire l'image ailleurs (autre outil IA, dessin...) et
+    l'importer telle quelle.
+
+    IA du lab (chantier « modal-ia ») : service `image`, 512x512 (cf.
+    api/image_client.py), payé par la personne (son jeton). Un champ
+    `provider` envoyé par un ancien frontend est ignoré.
     """
 
     def post(self, request):
-        prompt = (request.data.get('prompt') or '').strip()
-        provider = request.data.get('provider')
+        prompt = request.data.get('prompt')
+        prompt = prompt.strip() if isinstance(prompt, str) else ''
         if not prompt:
             raise ValidationError({'prompt': 'Requis.'})
-        if provider not in IMAGE_PROVIDERS:
-            raise NotFound(f"Fournisseur image inconnu : '{provider}'.")
 
         try:
-            image_bytes, mime_type = generate_image(request.user.email, provider, prompt)
-        except AINotConfigured as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
-        except AIError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+            image_bytes, mime_type = generate_image(prompt, user_token=request.auth)
+        except lab_ai.LabAIError as exc:
+            return ai_error_response(exc)
 
         return Response({
             'image_base64': base64.b64encode(image_bytes).decode('ascii'),

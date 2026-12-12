@@ -1,7 +1,5 @@
 import { Component, EventEmitter, inject, input, Output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { ApiService, AIProvider, CatalogueSuggestion, SuggestCategory } from '../../core/api.service';
+import { ApiService, CatalogueSuggestion, SuggestCategory, aiManageUrl } from '../../core/api.service';
 
 /**
  * Bouton « Suggérer avec l'IA » + aperçu de la proposition, réutilisé sur les
@@ -11,11 +9,14 @@ import { ApiService, AIProvider, CatalogueSuggestion, SuggestCategory } from '..
  * `(apply)` et décide quoi en faire, l'utilisateur garde la main pour
  * éditer/annuler avant d'enregistrer (même principe que l'assistant de
  * robot-lab : proposer, jamais persister directement).
+ *
+ * IA du lab (chantier « modal-ia ») : plus de choix de fournisseur ni de clé ;
+ * si l'IA n'est pas activée pour ce compte, lien vers « Mes IA » d'oauth-hub.
  */
 @Component({
   selector: 'app-ai-suggest-panel',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [],
   templateUrl: './ai-suggest-panel.component.html',
 })
 export class AiSuggestPanelComponent {
@@ -26,22 +27,22 @@ export class AiSuggestPanelComponent {
 
   @Output() apply = new EventEmitter<CatalogueSuggestion>();
 
-  provider: AIProvider = 'claude';
   loading = signal(false);
   error = signal<string | null>(null);
-  needsConfig = signal(false);
+  /** Lien « Activer l'IA de cette application » (réponse `ai_not_ready` / `ai_budget`). */
+  manageUrl = signal<string | null>(null);
   suggestion = signal<CatalogueSuggestion | null>(null);
 
   suggest(): void {
     this.loading.set(true);
     this.error.set(null);
-    this.needsConfig.set(false);
+    this.manageUrl.set(null);
     this.suggestion.set(null);
-    this.api.suggestCatalogueEntity(this.category(), this.provider, this.partial()).subscribe({
+    this.api.suggestCatalogueEntity(this.category(), this.partial()).subscribe({
       next: s => { this.suggestion.set(s); this.loading.set(false); },
       error: err => {
         this.loading.set(false);
-        this.needsConfig.set(err.status === 409);
+        this.manageUrl.set(aiManageUrl(err?.error));
         this.error.set(err.error?.detail ?? `Erreur ${err.status}`);
       },
     });
