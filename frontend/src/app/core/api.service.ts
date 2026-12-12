@@ -150,6 +150,9 @@ export interface MonsterRigPart {
   x: number;
   y: number;
   flip: boolean;
+  /** Pièce parente du même montage (Lot 13) — position et rotation composées par rapport à elle ;
+   * absent ou null = pièce racine. Jamais de cycle (refusé par MonsterSerializer.validate_rig). */
+  parentId?: string | null;
   /** Contact avec un joueur = dégâts du monstre + joue la compétence de type 'attack' si une est
    * définie (cf. RigSkill). */
   isWeapon?: boolean;
@@ -343,14 +346,20 @@ export interface CharacterState {
 
 // ── Assistant IA — Lot 2 (texte) / Lot 3 (image) ─────────────────────────
 
-export type AIProvider = 'claude' | 'mistral' | 'gemini' | 'openai';
-export type ImageProvider = 'gemini' | 'mistral' | 'openai';
+/** Erreur de l'IA du lab rendue par l'API (chantier « modal-ia ») :
+ *  `{code: "ai_<code>", detail, manage_url?}`. `manage_url` (« /oauth-hub/ai?app=… »)
+ *  mène à la page où la personne active l'IA de cette application. */
+export interface AiErrorBody {
+  code?: string;
+  detail?: string;
+  manage_url?: string;
+}
 
-export interface AIProviderConfig {
-  provider: AIProvider;
-  model_name: string;
-  has_key: boolean;
-  updated_at: string;
+/** Lien « Activer l'IA » d'une réponse d'erreur, s'il y en a un et qu'il reste sur
+ *  le lab (chemin absolu sous /oauth-hub/). */
+export function aiManageUrl(body: AiErrorBody | null | undefined): string | null {
+  const url = body?.manage_url;
+  return typeof url === 'string' && url.startsWith('/oauth-hub/') ? url : null;
 }
 
 export interface CatalogueSuggestion {
@@ -550,24 +559,18 @@ export class ApiService {
 
   // ── Assistant IA — Lot 2 ──────────────────────────────────────────────────
 
-  getAiConfig(provider: AIProvider): Observable<AIProviderConfig> {
-    return this.http.get<AIProviderConfig>(`${this.base}/api/ai-config/${provider}/`);
-  }
-  saveAiConfig(provider: AIProvider, payload: { api_key?: string; model_name?: string }): Observable<AIProviderConfig> {
-    return this.http.put<AIProviderConfig>(`${this.base}/api/ai-config/${provider}/`, payload);
-  }
   suggestCatalogueEntity(
-    category: SuggestCategory, provider: AIProvider, partial: Record<string, unknown>,
+    category: SuggestCategory, partial: Record<string, unknown>,
   ): Observable<CatalogueSuggestion> {
     return this.http.post<CatalogueSuggestion>(
-      `${this.base}/api/catalogue-assistant/suggest/`, { category, provider, partial },
+      `${this.base}/api/catalogue-assistant/suggest/`, { category, partial },
     );
   }
 
   // ── Assistant IA image — Lot 3 ───────────────────────────────────────────
 
-  generateImage(prompt: string, provider: ImageProvider): Observable<GeneratedImage> {
-    return this.http.post<GeneratedImage>(`${this.base}/api/image-assistant/generate/`, { prompt, provider });
+  generateImage(prompt: string): Observable<GeneratedImage> {
+    return this.http.post<GeneratedImage>(`${this.base}/api/image-assistant/generate/`, { prompt });
   }
 
   /** Upload l'image choisie vers storage et l'associe à l'entité — jamais automatique, cf. AiImagePanelComponent. */

@@ -455,6 +455,10 @@ code, pre, .mono { font-family: var(--font-mono); }
   margin-top: var(--space-3);
 }
 
+/* Lien « Activer l'IA de cette application » (IA du lab pas encore activée pour ce
+   compte, ou crédit du mois épuisé) — vers la page « Mes IA » d'oauth-hub. */
+.ai-manage { margin-top: var(--space-2); }
+
 .ai-suggestion {
   margin-top: var(--space-3);
   padding-top: var(--space-3);

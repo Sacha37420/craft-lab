@@ -34,6 +34,8 @@ interface PlacedPart {
   x: number;
   y: number;
   flip: boolean;
+  /** Pièce parente (Lot 13) : position/rotation composées par rapport à elle ; null = racine. */
+  parentId: string | null;
   /** Contact avec un joueur = dégâts du monstre + joue la compétence 'attack' si une est définie. */
   isWeapon: boolean;
   /** Vérifie chaque frame le recouvrement avec le terrain — joue la compétence 'block-hit'. */
@@ -236,7 +238,7 @@ export class MonsterBuilderComponent implements OnInit, OnDestroy {
     // palette chargée, vide sinon — sans effet sur le montage lui-même.
     this.placedParts.set((rig?.parts ?? []).map(p => ({
       id: p.id ?? crypto.randomUUID(), slot: this.assetsById().get(p.assetId)?.slot_hint ?? '',
-      assetId: p.assetId, x: p.x, y: p.y, flip: p.flip,
+      assetId: p.assetId, x: p.x, y: p.y, flip: p.flip, parentId: p.parentId ?? null,
       isWeapon: !!p.isWeapon, collidesTerrain: !!p.collidesTerrain,
     })));
     this.skills.set((rig?.skills ?? []).map(s => ({
@@ -332,8 +334,68 @@ export class MonsterBuilderComponent implements OnInit, OnDestroy {
 
   addPart(assetId: number, slotKey: string): void {
     const id = crypto.randomUUID();
-    this.placedParts.update(parts => [...parts, { id, slot: slotKey, assetId, x: 0, y: 0, flip: false, isWeapon: false, collidesTerrain: false }]);
+    this.placedParts.update(parts => [...parts, { id, slot: slotKey, assetId, x: 0, y: 0, flip: false, parentId: null, isWeapon: false, collidesTerrain: false }]);
     this.selectedId.set(id);
+  }
+
+  /** Rattache une pièce à un parent du même montage (null = racine). Refuse silencieusement un
+   * parent qui est la pièce elle-même ou l'un de ses descendants (cycle) — l'API refuserait aussi. */
+  setParent(id: string, parentId: string | null): void {
+    if (parentId !== null && this.descendantIds(id).has(parentId)) return;
+    this.placedParts.update(parts => parts.map(p => p.id === id ? { ...p, parentId } : p));
+  }
+
+  /** Candidats parents de la pièce : toutes les autres sauf ses descendants. */
+  parentChoices(id: string): PlacedPart[] {
+    const banned = this.descendantIds(id);
+    return this.placedParts().filter(p => !banned.has(p.id));
+  }
+
+  /** La pièce elle-même et tous ses descendants. */
+  private descendantIds(id: string): Set<string> {
+    const out = new Set<string>([id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const p of this.placedParts()) {
+        if (p.parentId && out.has(p.parentId) && !out.has(p.id)) { out.add(p.id); grew = true; }
+      }
+    }
+    return out;
+  }
+
+  /** Hiérarchie aplatie en liste indentée (parents avant enfants) pour l'affichage. */
+  hierarchy = computed<{ part: PlacedPart; depth: number }[]>(() => {
+    const parts = this.placedParts();
+    const ids = new Set(parts.map(p => p.id));
+    const out: { part: PlacedPart; depth: number }[] = [];
+    const seen = new Set<string>();
+    const walk = (p: PlacedPart, depth: number): void => {
+      if (seen.has(p.id)) return;
+      seen.add(p.id);
+      out.push({ part: p, depth });
+      parts.filter(c => c.parentId === p.id).forEach(c => walk(c, depth + 1));
+    };
+    parts.filter(p => !p.parentId || !ids.has(p.parentId)).forEach(p => walk(p, 0));
+    return out;
+  });
+
+  /** Position et rotation d'aperçu d'une pièce, composées avec celles de ses ancêtres (même
+   * principe que GameScene.applyPoseToPart : décalage de repos + pose tournés par le parent). */
+  previewBox(partId: string, guard = 0): { x: number; y: number; rot: number } {
+    const part = this.placedParts().find(p => p.id === partId);
+    const pose = this.previewFor(partId);
+    if (!part) return { x: 0, y: 0, rot: 0 };
+    const parent = part.parentId && guard < 32 ? this.placedParts().find(p => p.id === part.parentId) : undefined;
+    if (!parent) return { x: part.x + pose.dx, y: part.y + pose.dy, rot: pose.rotationDeg };
+    const w = this.previewBox(parent.id, guard + 1);
+    const rad = w.rot * Math.PI / 180;
+    const ox = part.x - parent.x + pose.dx, oy = part.y - parent.y + pose.dy;
+    return {
+      x: w.x + ox * Math.cos(rad) - oy * Math.sin(rad),
+      y: w.y + ox * Math.sin(rad) + oy * Math.cos(rad),
+      rot: w.rot + pose.rotationDeg,
+    };
   }
 
   toggleWeapon(id: string): void {
@@ -349,7 +411,10 @@ export class MonsterBuilderComponent implements OnInit, OnDestroy {
   }
 
   remove(id: string): void {
-    this.placedParts.update(parts => parts.filter(p => p.id !== id));
+    const removed = this.placedParts().find(p => p.id === id);
+    // Les enfants remontent chez le grand-parent plutôt que de pointer vers une pièce disparue.
+    this.placedParts.update(parts => parts.filter(p => p.id !== id)
+      .map(p => p.parentId === id ? { ...p, parentId: removed?.parentId ?? null } : p));
     if (this.selectedId() === id) this.selectedId.set(null);
   }
 
@@ -656,6 +721,7 @@ export class MonsterBuilderComponent implements OnInit, OnDestroy {
       if (this.placedParts().length > 0) {
         const parts: MonsterRigPart[] = this.placedParts().map(p => ({
           id: p.id, assetId: p.assetId, x: Math.round(p.x), y: Math.round(p.y), flip: p.flip,
+          parentId: p.parentId,
           isWeapon: p.isWeapon, collidesTerrain: p.collidesTerrain,
         }));
         const skills: RigSkill[] = this.skills().map(s => ({

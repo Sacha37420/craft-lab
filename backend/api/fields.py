@@ -15,6 +15,10 @@ une valeur historique en clair (antérieure au chiffrement) — rendue telle
 quelle, et rechiffrée par la migration.
 
 Chantier « failles », interface I3.
+
+craft-lab : plus aucun modèle ne s'en sert depuis le chantier « modal-ia » (clés
+d'IA effacées puis retirées, migrations 0023 et 0024). Gardé parce que les
+migrations 0004 et 0021 l'importent.
 """
 import base64
 import hashlib

@@ -428,3 +428,50 @@ class GabaritsTests(CraftTestCase):
         # Sans slot répétable, la valeur est ignorée comme avant.
         resp = self.appliquer(template_id=self.bipede.pk, slot_assets={'corps': self.img_corps}, segment_count=3)
         self.assertEqual(resp.status_code, 200)
+
+
+class SqueletteParentEnfantTests(CraftTestCase):
+    """Lot 13 : `rig.parts[].parentId` — référence une pièce du même montage, jamais un cycle."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.alice = token('alice')
+        self.monstre = make_monster(hp=10)
+        self.url = f'/api/monsters/{self.monstre.pk}/'
+
+    def piece(self, pid, parent=None):
+        piece = {'id': pid, 'assetId': 1, 'x': 0, 'y': 0, 'flip': False}
+        if parent is not None:
+            piece['parentId'] = parent
+        return piece
+
+    def enregistrer(self, *pieces):
+        return self.call('patch', self.url, self.alice, {'rig': {'parts': list(pieces), 'skills': []}})
+
+    def test_un_parent_valide_est_conserve(self):
+        resp = self.enregistrer(self.piece('corps'), self.piece('bras', 'corps'), self.piece('main', 'bras'))
+        self.assertEqual(resp.status_code, 200, resp.content)
+        parts = Monster.objects.get().rig['parts']
+        self.assertEqual([p.get('parentId') for p in parts], [None, 'corps', 'bras'])
+
+    def test_un_montage_sans_parent_reste_accepte(self):
+        resp = self.enregistrer(self.piece('corps'), self.piece('bras'))
+        self.assertEqual(resp.status_code, 200, resp.content)
+
+    def test_un_cycle_est_refuse(self):
+        for pieces in (
+            [self.piece('a', 'a')],
+            [self.piece('a', 'b'), self.piece('b', 'a')],
+            [self.piece('a', 'c'), self.piece('b', 'a'), self.piece('c', 'b')],
+        ):
+            with self.subTest(pieces=pieces):
+                resp = self.enregistrer(*pieces)
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn('rig', resp.json())
+        self.assertEqual(Monster.objects.get().rig, {})
+
+    def test_un_parent_inconnu_ou_invalide_est_refuse(self):
+        for pieces in ([self.piece('a', 'fantome')], [self.piece('a', 12)]):
+            with self.subTest(pieces=pieces):
+                self.assertEqual(self.enregistrer(*pieces).status_code, 400)
+        self.assertEqual(Monster.objects.get().rig, {})

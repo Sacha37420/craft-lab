@@ -388,7 +388,7 @@ export class PlayComponent implements OnInit, OnDestroy {
         rig: m.rig?.parts?.length ? {
           parts: m.rig.parts.map(p => ({
             id: p.id, assetId: p.assetId, textureUrl: resolveTextureUrl(p.assetId),
-            x: p.x, y: p.y, flip: p.flip, isWeapon: p.isWeapon, collidesTerrain: p.collidesTerrain,
+            x: p.x, y: p.y, flip: p.flip, parentId: p.parentId ?? null, isWeapon: p.isWeapon, collidesTerrain: p.collidesTerrain,
           })),
           skills: (m.rig.skills ?? []).map(s => ({
             id: s.id, name: s.name, type: s.type,

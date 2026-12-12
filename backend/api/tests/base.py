@@ -6,13 +6,15 @@ groupes, email), les vues, les sérialiseurs, le champ chiffré, PostgreSQL.
 SIMULÉ, et seulement cela :
   • le téléchargement du JWKS de Keycloak (clé RSA locale) ;
   • l'appel HTTP à `storage` (`requests.post` d'`api.storage_client`) ;
-  • les SDK des fournisseurs IA (les fonctions d'appel d'`ai_client` et
-    d'`image_client`), et l'attente entre deux tentatives.
+  • le réseau de l'IA du lab (`requests.post` d'`api.lab_ai` : faux Keycloak
+    pour le compte de service, faux oauth-hub pour la clé, faux Modal) — le
+    client commun lui-même s'exécute réellement (cf. `FauxReseau`).
 Par défaut ces trois sorties lèvent : un test qui partirait sur le réseau sans
 l'avoir prévu échoue bruyamment au lieu d'attendre.
 """
 from __future__ import annotations
 
+import base64
 import json
 import time
 from unittest import mock
@@ -23,7 +25,6 @@ from django.db import connection as db
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from api import ai_client, image_client
 from api.authentication import KeycloakJWTAuthentication
 from api.models import Block, GameMap, Item, Monster, Weapon, World
 
@@ -56,6 +57,7 @@ def token(uid: str = 'alice', groups=MEMBRE, azp=APP, *, email=_ABSENT,
           exp_in: int = 300, key=_RSA, algorithm: str = 'RS256') -> str:
     """Un jeton tel que Keycloak l'émettrait, signé par la clé locale."""
     claims = {
+        'sub': f'sub-{uid}',
         'preferred_username': uid,
         'exp': int(time.time()) + exp_in,
         'iat': int(time.time()) - 5,
@@ -123,6 +125,99 @@ def make_world(name: str = 'Partie', owner: str = 'alice', **extra) -> World:
     )
 
 
+# ── IA du lab : faux Keycloak, faux oauth-hub, faux Modal ──────────────────────
+
+HUB = 'http://faux-hub:8000'
+KC_TOKEN = 'http://faux-keycloak:8080/realms/ssolab/protocol/openid-connect/token'
+MODAL_CHAT = 'https://faux--craft-lab-chat.modal.run'
+MODAL_IMAGE = 'https://faux--craft-lab-image.modal.run'
+URL_CLE = f'{HUB}/api/ai/{APP}/key'
+MANAGE_URL = f'/oauth-hub/ai?app={APP}'
+CLE_MODAL = 'ws-SECRET-modal-0123'
+SECRET_SERVICE = 'secret-du-compte-de-service'
+# Tout ce qui ne doit jamais sortir dans une réponse de l'API.
+SECRETS = (CLE_MODAL, 'wk-ID-modal', SECRET_SERVICE, 'jeton-du-service', HUB, MODAL_CHAT,
+           MODAL_IMAGE, 'modal.run')
+
+REGLAGES_IA = dict(
+    LAB_AI_APP=APP,
+    LAB_AI_OAUTH_HUB_URL=HUB,
+    LAB_AI_SERVICE_CLIENT_ID='craft-lab-admin',
+    LAB_AI_SERVICE_CLIENT_SECRET=SECRET_SERVICE,
+    LAB_AI_KEYCLOAK_TOKEN_URL=KC_TOKEN,
+    # 0 : un 503 de Modal devient aussitôt `warming`, sans attente.
+    LAB_AI_WAIT_S=0,
+    LAB_AI_TIMEOUT_S=5,
+)
+
+
+class Rep:
+    """Réponse `requests` minimale."""
+
+    def __init__(self, status, corps=None, brut=None):
+        self.status_code = status
+        self._corps = corps
+        self._brut = brut
+
+    def json(self):
+        if self._brut is not None:
+            return json.loads(self._brut)
+        if self._corps is None:
+            raise ValueError('pas de JSON')
+        return self._corps
+
+
+def cle_ok():
+    return Rep(200, {'app': APP, 'auth_scheme': 'modal-proxy', 'key_id': 'wk-ID-modal',
+                     'key_secret': CLE_MODAL,
+                     'endpoints': {'chat': MODAL_CHAT, 'image': MODAL_IMAGE}})
+
+
+def hub_409(code='not_ready'):
+    return Rep(409, {'code': code, 'detail': 'phrase du hub', 'state': None,
+                     'manage_url': '/oauth-hub/ai'})
+
+
+def modal_json(objet, finish='stop'):
+    """Réponse `chat/completions` dont le contenu est `objet` (sérialisé s'il n'est pas une chaîne)."""
+    contenu = objet if isinstance(objet, str) else json.dumps(objet)
+    return Rep(200, {'choices': [{'index': 0, 'finish_reason': finish,
+                                  'message': {'role': 'assistant', 'content': contenu}}],
+                     'usage': {'prompt_tokens': 1, 'completion_tokens': 1}})
+
+
+def modal_image(octets: bytes):
+    """Réponse `images/generations` (`b64_json`) portant `octets`."""
+    return Rep(200, {'data': [{'b64_json': base64.b64encode(octets).decode()}]})
+
+
+class FauxReseau:
+    """Remplace `api.lab_ai.requests.post`. Une file de réponses par cible ;
+    la dernière réponse d'une file est rejouée indéfiniment."""
+
+    def __init__(self, hub=None, modal=None):
+        self.files = {'hub': list(hub or [cle_ok()]), 'modal': list(modal or []),
+                      'keycloak': [Rep(200, {'access_token': 'jeton-du-service', 'expires_in': 300})]}
+        self.appels = []
+
+    def __call__(self, url, **kw):
+        cible = ('keycloak' if url == KC_TOKEN else 'hub' if url.startswith(HUB)
+                 else 'modal' if url.startswith((MODAL_CHAT, MODAL_IMAGE)) else None)
+        self.appels.append((cible, url, kw))
+        if cible is None:
+            raise AssertionError(f'URL inattendue : {url}')
+        file = self.files[cible]
+        if not file:
+            raise AssertionError(f'aucune réponse prévue pour {cible}')
+        item = file.pop(0) if len(file) > 1 else file[0]
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    def vers(self, cible):
+        return [a for a in self.appels if a[0] == cible]
+
+
 @override_settings(
     KEYCLOAK_CLIENT_ID=APP,
     KEYCLOAK_REQUIRED_GROUPS='famille,amis,developers',
@@ -131,6 +226,7 @@ def make_world(name: str = 'Partie', owner: str = 'alice', **extra) -> World:
     STORAGE_NAMESPACE='craft-lab',
     SECRET_KEY='cle-django-de-test-sans-rapport-avec-le-service',
     VAULT_ENCRYPTION_KEY=CLE_COFFRE,
+    **REGLAGES_IA,
 )
 class CraftTestCase(TestCase):
 
@@ -145,14 +241,16 @@ class CraftTestCase(TestCase):
             side_effect=AssertionError('appel à storage non simulé'),
         )
 
-        def sdk_non_simule(*args, **kwargs):
-            raise AssertionError('appel à un fournisseur IA non simulé')
-
-        for table in (ai_client._CALLERS, image_client._CALLERS):
-            patcher = mock.patch.dict(table, {name: sdk_non_simule for name in table})
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        self.attente = self._patch('time.sleep')
+        # IA du lab : réseau fermé tant qu'un test n'installe pas `self.reseau_ia(...)`.
+        from api import lab_ai
+        lab_ai._forget_service_token()
+        self.addCleanup(lab_ai._forget_service_token)
+        self.reseau = FauxReseau(hub=[AssertionError('appel à oauth-hub non simulé')])
+        # `api.lab_ai.requests` EST le module `requests` : ce patch remplace aussi le
+        # `requests.post` de storage_client. Un seul aiguilleur pour les deux.
+        self._patch('api.lab_ai.requests.post',
+                    side_effect=lambda url, **kw: (self.storage_post(url, **kw) if url.startswith(STORAGE)
+                                                   else self.reseau(url, **kw)))
 
     def _patch(self, target: str, **kwargs):
         patcher = mock.patch(target, **kwargs)
@@ -178,12 +276,10 @@ class CraftTestCase(TestCase):
     def get(self, path: str, tok: str | None = None, data=None):
         return self.call('get', path, tok, data)
 
-    def ia_texte(self, provider: str, appel) -> None:
-        """Remplace l'appel au SDK texte de ce fournisseur (rétabli en fin de test)."""
-        ai_client._CALLERS[provider] = appel
-
-    def ia_image(self, provider: str, appel) -> None:
-        image_client._CALLERS[provider] = appel
+    def reseau_ia(self, **files) -> FauxReseau:
+        """Installe un faux réseau d'IA (`hub=[…]`, `modal=[…]`) et le rend."""
+        self.reseau = FauxReseau(**files)
+        return self.reseau
 
     def storage_ok(self) -> None:
         self.storage_post.side_effect = None

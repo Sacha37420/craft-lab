@@ -3,48 +3,7 @@ import secrets
 from django.db import models
 from django.utils import timezone
 
-from .fields import EncryptedTextField
-
 RELAY_TICKET_TTL_SECONDS = 30
-
-PROVIDER_CHOICES = [
-    ('claude', 'Claude'),
-    ('mistral', 'Mistral'),
-    # Fournisseurs image (Lot 3, cf. api/image_client.py) — l'utilisateur
-    # choisit celui qu'il configure. Aucun n'est réellement gratuit sans
-    # carte au moment du choix (2026-08-02) : Gemini demande un compte de
-    # facturation Google lié (reste à 0$ dans le quota, mais carte requise),
-    # Mistral facture 0,10$/image, OpenAI n'a pas d'offre gratuite. Même
-    # AIProviderConfig que les fournisseurs texte : une clé chiffrée par
-    # utilisateur, jamais partagée. `mistral` sert donc double emploi (texte
-    # ET image) — cf. image_client.py pour la résolution de modèle par tâche.
-    ('gemini', 'Gemini (Google) — images'),
-    ('openai', 'OpenAI — images'),
-]
-
-
-class AIProviderConfig(models.Model):
-    """
-    Clé API d'un fournisseur IA, propre à un utilisateur (Lot 2, cahier des
-    charges section 2) — repris tel quel du patron robot-lab.
-
-    Une config par (utilisateur, fournisseur) : chacun garde sa propre clé
-    Claude et/ou Mistral, jamais de clé partagée pour tout le lab.
-    """
-
-    owner_email = models.EmailField()
-    provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES)
-    api_key = EncryptedTextField(blank=True)
-    model_name = models.CharField(max_length=100, blank=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        db_table = 'ai_provider_configs'
-        unique_together = [('owner_email', 'provider')]
-        ordering = ['provider']
-
-    def __str__(self) -> str:
-        return f'{self.owner_email} — {self.provider}'
 
 
 class Department(models.Model):

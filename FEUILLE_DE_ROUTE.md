@@ -52,10 +52,15 @@ navigateur et `docker exec … env` le 2026-11-01), et `e5872f8` est dans la ver
 ## Lot 3 — Lot 13 d'origine : squelette parent-enfant   ·   statut : à faire
 **Objectif :** pièces de monstre articulées (`to_do_craft_lab.md`, Lot 13). [C] Aucun `parentId` dans `models.py`.
 **Tâches :**
-- [ ] Selon `to_do_craft_lab.md` § Lot 13
+- [x] `parentId` optionnel sur `MonsterRigPart` (`api.service.ts`, `world-types.ts`, `play.component.ts`) ; `rig` reste un `JSONField` : aucune migration de schéma n'est nécessaire, un montage sans `parentId` reste valide tel quel
+- [x] `MonsterSerializer.validate_rig` : refuse un parent inconnu, soi-même et tout cycle
+- [x] Moteur : `buildRiggedMonster` résout les parents (pièces rangées parents d'abord, parent absent ou en cycle = racine) ; `applyPoseToPart` compose décalage et rotation par rapport au parent
+- [x] Éditeur : sélecteur de parent, liste indentée « Hiérarchie du squelette », aperçu qui applique la rotation du parent (`previewBox`) ; retrait d'une pièce = ses enfants remontent chez le grand-parent
 **Tests à passer avant de clore le lot :**
-- [ ] Migration avec `parentId` ; le sérialiseur refuse un cycle de parenté ; rendu vérifié en navigateur
-**Vérifié le :**
+- [x] Migration avec `parentId` : sans objet (JSON libre, aucun changement de schéma)
+- [x] Le sérialiseur refuse un cycle de parenté : `SqueletteParentEnfantTests` (`test_catalogue.py`) — écrit, à jouer par l'orchestrateur (pas de base ici)
+- [ ] Rendu vérifié en navigateur (éditeur et jeu) : non fait, l'essai ne se construit pas (voir ci-dessous)
+**Vérifié le :** 2026-12-09 — lancé : `py_compile` sur `serializers.py` et `test_catalogue.py` OK ; `npm ci` puis `npm run build` (frontend) OK. Non lancé : les tests backend (pas de base dans l'espace du relais) ; `lab-essai` refusé à l'étape « rewrite » (étiquette `caddy.handle_path: /craft-lab-relay/*` du service `relay`), donc aucun rendu navigateur. Statut laissé « à faire » : reste le rendu en navigateur. PR du relais `relais/feuille-craft-lab-3` — livré à sa fusion.
 
 ## Lot 4 — Lot 14 d'origine : frames d'invincibilité   ·   statut : à faire
 **Objectif :** `to_do_craft_lab.md`, Lot 14. [C] `damagePlayer` n'a pas de fenêtre d'invincibilité (`game-scene.ts:971-976`).

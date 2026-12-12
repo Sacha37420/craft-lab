@@ -66,6 +66,8 @@ export interface WorldMonsterRigPart {
   x: number;
   y: number;
   flip: boolean;
+  /** Pièce parente du même montage (Lot 13) : position et rotation composées par rapport à elle. */
+  parentId?: string | null;
   /** Contact avec un joueur = dégâts (cf. GameScene.tickRigCollisions) — remplace le calcul par
    * distance habituel pour ce monstre dès qu'au moins une pièce porte ce flag, et joue la
    * compétence de type 'attack' si une est définie. */
