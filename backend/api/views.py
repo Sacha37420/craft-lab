@@ -263,6 +263,8 @@ class ItemCategoryViewSetMixin:
             return Response(RecipeIngredientSerializer(qs, many=True).data)
         serializer = RecipeIngredientSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if serializer.validated_data['ingredient'] == item:
+            raise ValidationError({'ingredient': 'Un objet ne peut pas être un ingrédient de sa propre recette.'})
         _save_child(serializer, item=item)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 

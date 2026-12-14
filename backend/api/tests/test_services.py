@@ -111,6 +111,15 @@ class IconesTests(CraftTestCase):
         self.assertNotIn('storage.test', corps)
         self.assertNotIn('/api/files/', corps)
 
+    def test_refus_de_storage_ne_renvoie_pas_son_corps_brut(self):
+        """Le message d'erreur est affiché à l'écran : jamais le corps rendu par storage."""
+        self.storage_post.side_effect = None
+        self.storage_post.return_value = reponse(403, text='<html>Corps-brut-de-storage</html>')
+        resp = self.call('post', self.url, self.tok, {'image_base64': PNG_B64})
+        self.assertEqual(resp.status_code, 502)
+        self.assertNotIn('Corps-brut-de-storage', resp.content.decode())
+        self.assertIn('403', resp.json()['detail'])
+
     def test_icone_de_monstre_et_sa_fiche_dans_la_bibliotheque(self):
         """Une seule fiche par monstre, mise à jour à chaque régénération."""
         self.storage_ok()

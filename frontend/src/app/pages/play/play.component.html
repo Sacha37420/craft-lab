@@ -67,7 +67,7 @@
 
       <div class="play-overlay">
         <div class="play-overlay-top">
-          <button type="button" class="btn btn-secondary btn-sm" (click)="quit()">Quitter</button>
+          <button type="button" class="btn btn-secondary btn-sm" [disabled]="saving()" (click)="quit()">Quitter</button>
           <button type="button" class="btn btn-secondary btn-sm" [disabled]="saving()" (click)="save()">
             {{ saving() ? 'Sauvegarde…' : 'Sauvegarder' }}
           </button>

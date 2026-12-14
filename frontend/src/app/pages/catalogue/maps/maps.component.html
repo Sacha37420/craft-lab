@@ -34,6 +34,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ editingMap() ? 'Modifier' : 'Nouvelle' }} carte</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <app-ai-suggest-panel category="map" [partial]="mapForm" (apply)="onAiSuggestion($event)" />
 
@@ -59,6 +60,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal modal-lg" (click)="$event.stopPropagation()">
       <h3>{{ mapDetail()!.name }}</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <h4>Paliers de profondeur</h4>
       @if (tierError()) { <div class="alert alert-danger">{{ tierError() }}</div> }
@@ -121,6 +123,7 @@
   <div class="modal-backdrop" (click)="closeTierDetail()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>Palier {{ tierDetail()!.depth_index }}</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <h4>Taux de blocks</h4>
       @if (blockRates().length === 0) {

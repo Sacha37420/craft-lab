@@ -6,6 +6,7 @@ import { AiSuggestPanelComponent } from '../../../shared/ai-suggest-panel/ai-sug
 import { AiImagePanelComponent } from '../../../shared/ai-image-panel/ai-image-panel.component';
 import { describeToolForPrompt } from '../../../shared/image-prompt';
 import { AuthSrcDirective } from '../../../shared/auth-src.directive';
+import { messageErreur } from '../../../shared/http-error';
 
 /** Outils (cahier des charges 1.5) — hache et pioche : puissance + vitesse de cassage. */
 @Component({
@@ -37,7 +38,7 @@ export class ToolsComponent implements OnInit {
     this.loading.set(true);
     this.api.getTools().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -98,7 +99,7 @@ export class ToolsComponent implements OnInit {
       : this.api.createTool(this.form);
     obs.subscribe({
       next: () => { this.showModal.set(false); this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.name?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -106,9 +107,9 @@ export class ToolsComponent implements OnInit {
     if (!confirm(`Supprimer "${item.name}" ?`)) return;
     this.api.deleteTool(item.id!).subscribe({
       next: () => { this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
-  close(): void { this.showModal.set(false); this.showDetail.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); this.showDetail.set(false); }
 }

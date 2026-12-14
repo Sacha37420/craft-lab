@@ -1,6 +1,7 @@
 import { Component, inject, input, OnChanges, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, CatalogueCategoryPath, CatalogueItem, RecipeIngredient } from '../../core/api.service';
+import { messageErreur } from '../http-error';
 
 /**
  * Recette de craft (cahier des charges 1.1) — commune aux 5 catégories
@@ -23,25 +24,41 @@ export class RecipeEditorComponent implements OnChanges {
   allItems = input<CatalogueItem[]>([]);
 
   ingredients = signal<RecipeIngredient[]>([]);
+  error = signal<string | null>(null);
   form: RecipeIngredient = { ingredient: null, quantity: 1 };
+
+  /** Tout le catalogue sauf l'objet lui-même : il ne peut pas être son propre ingrédient. */
+  candidates(): CatalogueItem[] {
+    return this.allItems().filter(it => it.id !== this.itemId());
+  }
 
   ngOnChanges(): void {
     this.load();
   }
 
   load(): void {
-    this.api.getRecipe(this.category(), this.itemId()).subscribe(r => this.ingredients.set(r));
+    this.api.getRecipe(this.category(), this.itemId()).subscribe({
+      next: r => this.ingredients.set(r),
+      error: err => this.error.set(messageErreur(err)),
+    });
   }
 
   add(): void {
     if (!this.form.ingredient || !this.form.quantity) return;
-    this.api.addRecipeIngredient(this.category(), this.itemId(), this.form).subscribe(() => {
-      this.form = { ingredient: null, quantity: 1 };
-      this.load();
+    this.api.addRecipeIngredient(this.category(), this.itemId(), this.form).subscribe({
+      next: () => {
+        this.error.set(null);
+        this.form = { ingredient: null, quantity: 1 };
+        this.load();
+      },
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
   remove(ingredientId: number): void {
-    this.api.removeRecipeIngredient(this.category(), this.itemId(), ingredientId).subscribe(() => this.load());
+    this.api.removeRecipeIngredient(this.category(), this.itemId(), ingredientId).subscribe({
+      next: () => this.load(),
+      error: err => this.error.set(messageErreur(err)),
+    });
   }
 }
