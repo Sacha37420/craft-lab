@@ -10,6 +10,7 @@ import {
   colorForBlockId, generateTerrainPreview, GeneratedCell, ROWS_PER_TIER, TierRules,
 } from '../../../shared/world/terrain-generation';
 import { AiSuggestPanelComponent } from '../../../shared/ai-suggest-panel/ai-suggest-panel.component';
+import { messageErreur } from '../../../shared/http-error';
 
 const PREVIEW_WIDTH = 80;
 
@@ -69,7 +70,7 @@ export class MapsComponent implements OnInit {
     this.loading.set(true);
     this.api.getGameMaps().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -96,7 +97,7 @@ export class MapsComponent implements OnInit {
     const obs = id ? this.api.updateGameMap(id, this.mapForm) : this.api.createGameMap(this.mapForm);
     obs.subscribe({
       next: () => { this.showMapModal.set(false); this.load(); },
-      error: err => this.error.set(err.error?.name?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -104,7 +105,7 @@ export class MapsComponent implements OnInit {
     if (!confirm(`Supprimer la carte "${item.name}" (et tous ses paliers) ?`)) return;
     this.api.deleteGameMap(item.id!).subscribe({
       next: () => this.load(),
-      error: err => this.error.set(err.error?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -133,13 +134,13 @@ export class MapsComponent implements OnInit {
         this.tierForm = { depth_index: (this.tiers().length), void_rate: 0.5 };
         this.loadTiers();
       },
-      error: err => this.tierError.set(err.error?.non_field_errors?.[0] ?? err.error?.depth_index?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.tierError.set(messageErreur(err)),
     });
   }
 
   deleteTier(tier: DepthTier): void {
     if (!confirm(`Supprimer le palier ${tier.depth_index} ?`)) return;
-    this.api.deleteDepthTier(tier.id!).subscribe({ next: () => this.loadTiers() });
+    this.api.deleteDepthTier(tier.id!).subscribe({ next: () => this.loadTiers(), error: err => this.error.set(messageErreur(err)) });
   }
 
   openTierDetail(tier: DepthTier): void {
@@ -159,14 +160,15 @@ export class MapsComponent implements OnInit {
     const id = this.tierDetail()?.id;
     if (!id || !this.blockRateForm.block) return;
     this.api.addDepthTierBlockRate(id, this.blockRateForm).subscribe({
-      next: () => { this.blockRateForm = { block: null, rate: 0.1 }; this.loadBlockRates(); },
+      next: () => { this.error.set(null); this.blockRateForm = { block: null, rate: 0.1 }; this.loadBlockRates(); },
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
   removeBlockRate(rateId: number): void {
     const id = this.tierDetail()?.id;
     if (!id) return;
-    this.api.removeDepthTierBlockRate(id, rateId).subscribe({ next: () => this.loadBlockRates() });
+    this.api.removeDepthTierBlockRate(id, rateId).subscribe({ next: () => this.loadBlockRates(), error: err => this.error.set(messageErreur(err)) });
   }
 
   loadMonsterSpawns(): void {
@@ -179,14 +181,15 @@ export class MapsComponent implements OnInit {
     const id = this.tierDetail()?.id;
     if (!id || !this.spawnForm.monster) return;
     this.api.addDepthTierMonsterSpawn(id, this.spawnForm).subscribe({
-      next: () => { this.spawnForm = { monster: null, spawn_chance: 0.05 }; this.loadMonsterSpawns(); },
+      next: () => { this.error.set(null); this.spawnForm = { monster: null, spawn_chance: 0.05 }; this.loadMonsterSpawns(); },
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
   removeMonsterSpawn(spawnId: number): void {
     const id = this.tierDetail()?.id;
     if (!id) return;
-    this.api.removeDepthTierMonsterSpawn(id, spawnId).subscribe({ next: () => this.loadMonsterSpawns() });
+    this.api.removeDepthTierMonsterSpawn(id, spawnId).subscribe({ next: () => this.loadMonsterSpawns(), error: err => this.error.set(messageErreur(err)) });
   }
 
   generatePreview(): void {
@@ -224,12 +227,14 @@ export class MapsComponent implements OnInit {
   }
 
   close(): void {
+    this.error.set(null);
     this.showMapModal.set(false);
     this.showMapDetail.set(false);
     this.showTierDetail.set(false);
   }
 
   closeTierDetail(): void {
+    this.error.set(null);
     this.showTierDetail.set(false);
   }
 }

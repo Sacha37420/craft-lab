@@ -1,6 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, StatusEffect } from '../../../core/api.service';
+import { messageErreur } from '../../../shared/http-error';
 
 /**
  * Effets de statut (poison, feu, gel...) — liste extensible référencée par
@@ -32,7 +33,7 @@ export class StatusEffectsComponent implements OnInit {
     this.loading.set(true);
     this.api.getStatusEffects().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -60,9 +61,9 @@ export class StatusEffectsComponent implements OnInit {
     if (!confirm(`Supprimer "${item.name}" ?`)) return;
     this.api.deleteStatusEffect(item.id!).subscribe({
       next: () => this.load(),
-      error: err => this.error.set(err.error?.detail ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
-  close(): void { this.showModal.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); }
 }

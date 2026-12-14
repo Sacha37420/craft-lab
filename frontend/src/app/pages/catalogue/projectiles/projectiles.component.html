@@ -39,6 +39,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ editing() ? 'Modifier' : 'Nouveau' }} projectile</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <app-ai-suggest-panel category="projectile" [partial]="form" (apply)="onAiSuggestion($event)" />
 
@@ -78,6 +79,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ detail()!.name }}</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <app-ai-image-panel category="projectiles" [itemId]="detail()!.id!" [currentIconUrl]="detail()!.icon_url"
                            [promptSeed]="imagePromptSeed(detail()!)" (applied)="onIconApplied()" />

@@ -40,6 +40,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ editing() ? editing()!.name : 'Nouveau monstre' }}</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <app-ai-suggest-panel category="monster" [partial]="form" (apply)="onAiSuggestion($event)" />
 

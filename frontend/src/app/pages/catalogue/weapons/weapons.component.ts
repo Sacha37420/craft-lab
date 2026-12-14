@@ -6,6 +6,7 @@ import { AiSuggestPanelComponent } from '../../../shared/ai-suggest-panel/ai-sug
 import { AiImagePanelComponent } from '../../../shared/ai-image-panel/ai-image-panel.component';
 import { describeWeaponForPrompt } from '../../../shared/image-prompt';
 import { AuthSrcDirective } from '../../../shared/auth-src.directive';
+import { messageErreur } from '../../../shared/http-error';
 
 /** Armes (cahier des charges 1.2) — sous-catégories mêlée/distance/magique/invocation. */
 @Component({
@@ -41,7 +42,7 @@ export class WeaponsComponent implements OnInit {
     this.loading.set(true);
     this.api.getWeapons().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -108,14 +109,15 @@ export class WeaponsComponent implements OnInit {
     const id = this.detail()?.id;
     if (!id || !this.linkForm.projectile) return;
     this.api.addWeaponProjectile(id, this.linkForm).subscribe({
-      next: () => { this.linkForm = { projectile: null, consumption_per_shot: 1 }; this.loadLinks(); },
+      next: () => { this.error.set(null); this.linkForm = { projectile: null, consumption_per_shot: 1 }; this.loadLinks(); },
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
   removeLink(linkId: number): void {
     const id = this.detail()?.id;
     if (!id) return;
-    this.api.removeWeaponProjectile(id, linkId).subscribe({ next: () => this.loadLinks() });
+    this.api.removeWeaponProjectile(id, linkId).subscribe({ next: () => this.loadLinks(), error: err => this.error.set(messageErreur(err)) });
   }
 
   save(): void {
@@ -125,7 +127,7 @@ export class WeaponsComponent implements OnInit {
       : this.api.createWeapon(this.form);
     obs.subscribe({
       next: () => { this.showModal.set(false); this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.name?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -133,9 +135,9 @@ export class WeaponsComponent implements OnInit {
     if (!confirm(`Supprimer "${item.name}" ?`)) return;
     this.api.deleteWeapon(item.id!).subscribe({
       next: () => { this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
-  close(): void { this.showModal.set(false); this.showDetail.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); this.showDetail.set(false); }
 }

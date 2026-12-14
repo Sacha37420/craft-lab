@@ -36,6 +36,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ editing() ? 'Modifier' : 'Nouvel' }} effet de statut</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
       <form (ngSubmit)="save()">
         <div class="form-group">
           <label>Code *</label>

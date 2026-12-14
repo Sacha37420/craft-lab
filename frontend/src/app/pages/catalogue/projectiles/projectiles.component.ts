@@ -6,6 +6,7 @@ import { AiSuggestPanelComponent } from '../../../shared/ai-suggest-panel/ai-sug
 import { AiImagePanelComponent } from '../../../shared/ai-image-panel/ai-image-panel.component';
 import { describeProjectileForPrompt } from '../../../shared/image-prompt';
 import { AuthSrcDirective } from '../../../shared/auth-src.directive';
+import { messageErreur } from '../../../shared/http-error';
 
 /**
  * Projectiles (cahier des charges 1.3) — utilisés par les armes à distance ;
@@ -42,7 +43,7 @@ export class ProjectilesComponent implements OnInit {
     this.loading.set(true);
     this.api.getProjectiles().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -107,7 +108,7 @@ export class ProjectilesComponent implements OnInit {
       : this.api.createProjectile(payload);
     obs.subscribe({
       next: () => { this.showModal.set(false); this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.name?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -115,9 +116,9 @@ export class ProjectilesComponent implements OnInit {
     if (!confirm(`Supprimer "${item.name}" ?`)) return;
     this.api.deleteProjectile(item.id!).subscribe({
       next: () => { this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
-  close(): void { this.showModal.set(false); this.showDetail.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); this.showDetail.set(false); }
 }

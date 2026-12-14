@@ -6,6 +6,7 @@ import {
 import { AuthBlobService, isObjectUrl } from '../../core/auth-blob.service';
 import { AuthSrcDirective } from '../auth-src.directive';
 import { describeMonsterRigPrompt } from '../image-prompt';
+import { messageErreur } from '../http-error';
 
 /** Slots d'un montage de monstre par pièces — même vocabulaire que l'ancien
  * monster-parts-manifest.json, désormais un simple regroupement d'affichage de SpriteAsset
@@ -305,7 +306,7 @@ export class MonsterBuilderComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.applyingTemplate.set(false);
-        this.templateError.set(err.error?.slot_assets?.[0] ?? err.error?.detail ?? `Erreur ${err.status}`);
+        this.templateError.set(messageErreur(err));
       },
     });
   }
@@ -742,10 +743,10 @@ export class MonsterBuilderComponent implements OnInit, OnDestroy {
           if (!iconFile) { this.saving.set(false); this.applied.emit(); return; }
           this.api.uploadIconFile('monsters', this.itemId(), iconFile).subscribe({
             next: () => { this.saving.set(false); this.applied.emit(); },
-            error: err => { this.saving.set(false); this.error.set(err.error?.detail ?? `Erreur ${err.status}`); },
+            error: err => { this.saving.set(false); this.error.set(messageErreur(err)); },
           });
         },
-        error: err => { this.saving.set(false); this.error.set(err.error?.detail ?? `Erreur ${err.status}`); },
+        error: err => { this.saving.set(false); this.error.set(messageErreur(err)); },
       });
     } catch (e) {
       this.saving.set(false);

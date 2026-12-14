@@ -59,6 +59,7 @@
   <div class="modal-backdrop" (click)="close()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>Ajouter un sprite</h3>
+      @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
 
       <form (ngSubmit)="upload()">
         <div class="form-group">

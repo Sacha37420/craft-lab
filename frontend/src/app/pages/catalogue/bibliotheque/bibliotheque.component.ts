@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, SpriteAsset, SpriteAssetCategory } from '../../../core/api.service';
 import { AuthSrcDirective } from '../../../shared/auth-src.directive';
+import { messageErreur } from '../../../shared/http-error';
 
 /** Libellés FR des 8 catégories (Lot 10, cf. SpriteAsset côté backend) — source unique
  * pour le select de filtre, le select du formulaire d'upload et le badge de catégorie. */
@@ -61,7 +62,7 @@ export class BibliothequeComponent implements OnInit {
       search: this.searchText || undefined,
     }).subscribe({
       next: assets => { this.assets.set(assets); this.loading.set(false); },
-      error: err => { this.error.set(err.error?.detail ?? `Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -75,7 +76,7 @@ export class BibliothequeComponent implements OnInit {
     this.showModal.set(true);
   }
 
-  close(): void { this.showModal.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); }
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -88,7 +89,7 @@ export class BibliothequeComponent implements OnInit {
     this.uploading.set(true);
     this.api.createSpriteAssetFromFile(this.newName, this.newCategory, this.newSlotHint, tags, this.selectedFile).subscribe({
       next: () => { this.uploading.set(false); this.showModal.set(false); this.load(); },
-      error: err => { this.uploading.set(false); this.error.set(err.error?.detail ?? `Erreur ${err.status}`); },
+      error: err => { this.uploading.set(false); this.error.set(messageErreur(err)); },
     });
   }
 
@@ -96,7 +97,7 @@ export class BibliothequeComponent implements OnInit {
     if (!confirm(`Supprimer le sprite "${asset.name}" ?`)) return;
     this.api.deleteSpriteAsset(asset.id).subscribe({
       next: () => this.load(),
-      error: err => this.error.set(err.error?.detail ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
