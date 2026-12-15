@@ -41,5 +41,8 @@ def upload_bytes(auth_header: str, relative_path: str, data: bytes, content_type
         # demandée (adresse interne de storage), il ne doit pas revenir au client.
         raise StorageClientError('storage injoignable.') from exc
     if resp.status_code != 201:
-        raise StorageClientError(f'Upload storage échoué (HTTP {resp.status_code}) : {resp.text[:200]}')
+        # Sans le corps de la réponse : ce message est rendu tel quel à l'écran.
+        raise StorageClientError(
+            f"L'enregistrement de l'image a échoué (service de fichiers : HTTP {resp.status_code}).",
+        )
     return resp.json()

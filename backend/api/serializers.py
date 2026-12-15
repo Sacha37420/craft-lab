@@ -109,6 +109,9 @@ class RecipeIngredientSerializer(serializers.ModelSerializer):
     class Meta:
         model = RecipeIngredient
         fields = ['id', 'ingredient', 'ingredient_name', 'ingredient_category', 'quantity']
+        # Au moins 1, comme dans l'interface (min="1") : une ligne à 0 rendait
+        # l'objet fabricable sans rien consommer.
+        extra_kwargs = {'quantity': {'min_value': 1}}
 
 
 class BlockDropSerializer(serializers.ModelSerializer):
@@ -117,7 +120,7 @@ class BlockDropSerializer(serializers.ModelSerializer):
     class Meta:
         model = BlockDrop
         fields = ['id', 'dropped_item', 'dropped_item_name', 'quantity', 'chance']
-        extra_kwargs = {'chance': {'validators': [probabilite]}}
+        extra_kwargs = {'chance': {'validators': [probabilite]}, 'quantity': {'min_value': 1}}
 
 
 class ArtifactEffectSerializer(serializers.ModelSerializer):
@@ -134,6 +137,7 @@ class WeaponProjectileSerializer(serializers.ModelSerializer):
     class Meta:
         model = WeaponProjectile
         fields = ['id', 'projectile', 'projectile_name', 'consumption_per_shot']
+        extra_kwargs = {'consumption_per_shot': {'min_value': 1}}
 
 
 class ItemExtensionSerializer(serializers.ModelSerializer):
@@ -272,7 +276,7 @@ class MonsterDropSerializer(serializers.ModelSerializer):
     class Meta:
         model = MonsterDrop
         fields = ['id', 'dropped_item', 'dropped_item_name', 'quantity', 'chance']
-        extra_kwargs = {'chance': {'validators': [probabilite]}}
+        extra_kwargs = {'chance': {'validators': [probabilite]}, 'quantity': {'min_value': 1}}
 
 
 class MonsterSerializer(serializers.ModelSerializer):
@@ -464,6 +468,12 @@ class WorldDetailSerializer(WorldSerializer):
 
 
 class CharacterSerializer(serializers.ModelSerializer):
+    # Les 5 skins du pack Kenney (cf. PLAYER_SKINS côté frontend) ; vide toléré comme le modèle.
+    appearance_skin = serializers.ChoiceField(
+        choices=['adventurer', 'female', 'player', 'soldier', 'zombie'],
+        allow_blank=True, required=False,
+    )
+
     class Meta:
         model = Character
         fields = [

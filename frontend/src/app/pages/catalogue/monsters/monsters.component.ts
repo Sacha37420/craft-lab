@@ -9,6 +9,7 @@ import { AiImagePanelComponent } from '../../../shared/ai-image-panel/ai-image-p
 import { MonsterBuilderComponent } from '../../../shared/monster-builder/monster-builder.component';
 import { describeMonsterForPrompt } from '../../../shared/image-prompt';
 import { AuthSrcDirective } from '../../../shared/auth-src.directive';
+import { messageErreur } from '../../../shared/http-error';
 
 const ATTACK_TYPES: { value: Monster['attack_type']; label: string }[] = [
   { value: 'melee', label: 'Corps à corps' },
@@ -57,7 +58,7 @@ export class MonstersComponent implements OnInit {
     this.loading.set(true);
     this.api.getMonsters().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -122,14 +123,15 @@ export class MonstersComponent implements OnInit {
     const id = this.editing()?.id;
     if (!id || !this.dropForm.dropped_item) return;
     this.api.addMonsterDrop(id, this.dropForm).subscribe({
-      next: () => { this.dropForm = { dropped_item: null, quantity: 1, chance: 1 }; this.loadDrops(); },
+      next: () => { this.error.set(null); this.dropForm = { dropped_item: null, quantity: 1, chance: 1 }; this.loadDrops(); },
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
   removeDrop(dropId: number): void {
     const id = this.editing()?.id;
     if (!id) return;
-    this.api.removeMonsterDrop(id, dropId).subscribe({ next: () => this.loadDrops() });
+    this.api.removeMonsterDrop(id, dropId).subscribe({ next: () => this.loadDrops(), error: err => this.error.set(messageErreur(err)) });
   }
 
   /** Ne ferme plus la modale (avant : fermeture automatique après "Modifier") — sur une création,
@@ -142,7 +144,7 @@ export class MonstersComponent implements OnInit {
       : this.api.createMonster(this.form);
     obs.subscribe({
       next: created => { this.editing.set(created); this.load(); },
-      error: err => this.error.set(err.error?.name?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -150,9 +152,9 @@ export class MonstersComponent implements OnInit {
     if (!confirm(`Supprimer "${item.name}" ?`)) return;
     this.api.deleteMonster(item.id!).subscribe({
       next: () => this.load(),
-      error: err => this.error.set(err.error?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
-  close(): void { this.showModal.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); }
 }

@@ -124,7 +124,7 @@ class PersonnagesTests(CraftTestCase):
     def test_valeurs_invalides_refusees(self):
         self.call('put', self.url, self.alice, {'hp': 80})
         for data in ({'hp': 'beaucoup'}, {'position_x': None}, {'equipped_weapon_id': 'épée'},
-                     {'appearance_skin': 'x' * 33}):
+                     {'appearance_skin': 'x' * 33}, {'appearance_skin': 'robot'}):
             with self.subTest(data=data):
                 self.assertEqual(self.call('put', self.url, self.alice, data).status_code, 400)
         self.assertEqual(Character.objects.get().hp, 80)
