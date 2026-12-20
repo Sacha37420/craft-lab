@@ -189,7 +189,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   }
 
   &-sm {
-    min-height: 32px;
+    min-height: 44px;
     padding: 4px 10px;
     font-size: var(--text-xs);
   }
@@ -239,7 +239,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
 
-  @media (max-width: 600px) {
+  @media (max-width: 899px) {
     grid-template-columns: 1fr;
   }
 }
@@ -445,7 +445,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   align-items: center;
   flex-wrap: wrap;
 
-  select { max-width: 140px; min-height: 36px; }
+  select { max-width: 140px; min-height: 44px; }
 }
 
 .ai-panel-actions {

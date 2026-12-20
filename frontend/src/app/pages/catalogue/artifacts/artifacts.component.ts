@@ -7,6 +7,7 @@ import { AiSuggestPanelComponent } from '../../../shared/ai-suggest-panel/ai-sug
 import { AiImagePanelComponent } from '../../../shared/ai-image-panel/ai-image-panel.component';
 import { describeArtifactForPrompt } from '../../../shared/image-prompt';
 import { AuthSrcDirective } from '../../../shared/auth-src.directive';
+import { messageErreur } from '../../../shared/http-error';
 
 const EFFECT_TYPES: { value: string; label: string }[] = [
   { value: 'hp_boost', label: 'PV' },
@@ -59,7 +60,7 @@ export class ArtifactsComponent implements OnInit {
     this.loading.set(true);
     this.api.getArtifacts().subscribe({
       next: items => { this.items.set(items); this.loading.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loading.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loading.set(false); },
     });
   }
 
@@ -121,14 +122,15 @@ export class ArtifactsComponent implements OnInit {
     }
     this.effectError.set(null);
     this.api.addArtifactEffect(id, { effect_type: this.effectForm.effect_type, parameters }).subscribe({
-      next: () => { this.effectForm = { effect_type: 'hp_boost', parametersText: '{}' }; this.loadEffects(); },
+      next: () => { this.error.set(null); this.effectForm = { effect_type: 'hp_boost', parametersText: '{}' }; this.loadEffects(); },
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
   removeEffect(effectId: number): void {
     const id = this.detail()?.id;
     if (!id) return;
-    this.api.removeArtifactEffect(id, effectId).subscribe({ next: () => this.loadEffects() });
+    this.api.removeArtifactEffect(id, effectId).subscribe({ next: () => this.loadEffects(), error: err => this.error.set(messageErreur(err)) });
   }
 
   save(): void {
@@ -138,7 +140,7 @@ export class ArtifactsComponent implements OnInit {
       : this.api.createArtifact(this.form);
     obs.subscribe({
       next: () => { this.showModal.set(false); this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.name?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
@@ -146,9 +148,9 @@ export class ArtifactsComponent implements OnInit {
     if (!confirm(`Supprimer "${item.name}" ?`)) return;
     this.api.deleteArtifact(item.id!).subscribe({
       next: () => { this.load(); this.refreshLookups(); },
-      error: err => this.error.set(err.error?.[0] ?? `Erreur ${err.status}`),
+      error: err => this.error.set(messageErreur(err)),
     });
   }
 
-  close(): void { this.showModal.set(false); this.showDetail.set(false); }
+  close(): void { this.error.set(null); this.showModal.set(false); this.showDetail.set(false); }
 }

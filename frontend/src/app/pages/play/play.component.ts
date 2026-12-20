@@ -15,6 +15,7 @@ import {
   InventoryEntry, WorldBlockDef, WorldItemRef, WorldMonsterDef, WorldMonsterSpawnRate,
   WorldProjectileDef, WorldRecipe, WorldToolDef, WorldWeaponDef,
 } from './world-types';
+import { messageErreur } from '../../shared/http-error';
 
 interface CatalogBundle {
   blocks: Block[]; tools: Tool[]; items: { id: number; name: string; category: string; icon_url?: string | null }[];
@@ -124,7 +125,7 @@ export class PlayComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.api.getGameMaps().subscribe({
       next: maps => { this.maps.set(maps); this.loadingMaps.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loadingMaps.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loadingMaps.set(false); },
     });
     this.refreshWorlds();
   }
@@ -142,14 +143,17 @@ export class PlayComponent implements OnInit, OnDestroy {
     this.loadingWorlds.set(true);
     this.api.getWorlds().subscribe({
       next: worlds => { this.savedWorlds.set(worlds); this.loadingWorlds.set(false); },
-      error: err => { this.error.set(`Erreur ${err.status}`); this.loadingWorlds.set(false); },
+      error: err => { this.error.set(messageErreur(err)); this.loadingWorlds.set(false); },
     });
   }
 
   deleteWorld(world: World, event: Event): void {
     event.stopPropagation();
     if (!confirm(`Supprimer définitivement la partie "${world.name}" ?`)) return;
-    this.api.deleteWorld(world.id!).subscribe({ next: () => this.refreshWorlds() });
+    this.api.deleteWorld(world.id!).subscribe({
+      next: () => this.refreshWorlds(),
+      error: err => this.error.set(messageErreur(err)),
+    });
   }
 
   // ── Nouvelle partie ───────────────────────────────────────────────────────
@@ -770,7 +774,9 @@ export class PlayComponent implements OnInit, OnDestroy {
 
   quit(): void {
     const id = this.worldId();
+    if (this.saving()) return;
     if (this.scene && id != null) {
+      this.saving.set(true);
       const blockDiff = this.scene.getBlockDiff();
       const character = this.scene.getCharacterState();
       this.api.saveProgress(id, {
@@ -781,8 +787,13 @@ export class PlayComponent implements OnInit, OnDestroy {
           equipped_weapon_id: character.equippedWeaponId,
         },
       }).subscribe({
-        next: () => { this.destroyGame(); this.refreshWorlds(); },
-        error: () => { this.destroyGame(); this.refreshWorlds(); },
+        next: () => { this.saving.set(false); this.destroyGame(); this.refreshWorlds(); },
+        // La partie reste ouverte : la fermer ici perdait sans prévenir tout ce qui
+        // n'avait pas été sauvegardé.
+        error: () => {
+          this.saving.set(false);
+          this.showMessage('Sauvegarde impossible : la partie reste ouverte. Réessayez « Quitter » dans un instant.');
+        },
       });
     } else {
       this.destroyGame();

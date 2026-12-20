@@ -280,6 +280,42 @@ class SousListesTests(CraftTestCase):
         self.assertEqual(resp.status_code, 201)
 
 
+    # ── Relecture métier-ux du 2026-12-15 ──────────────────────────────────────
+    def test_une_quantite_vaut_au_moins_un(self):
+        """L'interface saisit ces quantités avec min="1" ; l'API refusait 0 seulement
+        en négatif : un ingrédient « 0× » rendait l'objet fabricable sans rien
+        consommer (game-scene.ts, craftItem)."""
+        gobelin = make_monster()
+        fleche = Projectile.objects.create(
+            item=Item.objects.create(name='Flèche', category='projectile'))
+        cas = [
+            (f'/api/weapons/{self.epee.pk}/recipe/', {'ingredient': self.pierre.pk}, 'quantity',
+             RecipeIngredient),
+            (f'/api/blocks/{self.pierre.pk}/drops/', {'dropped_item': self.epee.pk}, 'quantity',
+             BlockDrop),
+            (f'/api/monsters/{gobelin.pk}/drops/', {'dropped_item': self.epee.pk}, 'quantity',
+             MonsterDrop),
+            (f'/api/weapons/{self.epee.pk}/projectiles/', {'projectile': fleche.pk},
+             'consumption_per_shot', WeaponProjectile),
+        ]
+        for url, base, champ, modele in cas:
+            with self.subTest(champ=champ, url=url):
+                resp = self.call('post', url, self.alice, {**base, champ: 0})
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn(champ, resp.json())
+                self.assertEqual(modele.objects.count(), 0)
+                resp = self.call('post', url, self.alice, {**base, champ: 1})
+                self.assertEqual(resp.status_code, 201, resp.content)
+
+    def test_un_objet_n_est_pas_ingredient_de_sa_propre_recette(self):
+        url = f'/api/weapons/{self.epee.pk}/recipe/'
+        resp = self.call('post', url, self.alice, {'ingredient': self.epee.pk, 'quantity': 1})
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('ingredient', resp.json())
+        self.assertEqual(RecipeIngredient.objects.count(), 0)
+        resp = self.call('post', url, self.alice, {'ingredient': self.hache.pk, 'quantity': 1})
+        self.assertEqual(resp.status_code, 201)
+
 CORPS = {'slot_key': 'corps', 'default_x': 0, 'default_y': 0, 'required': True}
 BRAS = {'slot_key': 'bras', 'default_x': 10, 'default_y': -4, 'required': False}
 SEGMENT = {'slot_key': 'segment', 'default_x': 12, 'default_y': 3, 'required': True,
