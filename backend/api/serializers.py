@@ -468,6 +468,12 @@ class WorldDetailSerializer(WorldSerializer):
 
 
 class CharacterSerializer(serializers.ModelSerializer):
+    # Les 5 skins du pack Kenney (cf. PLAYER_SKINS côté frontend) ; vide toléré comme le modèle.
+    appearance_skin = serializers.ChoiceField(
+        choices=['adventurer', 'female', 'player', 'soldier', 'zombie'],
+        allow_blank=True, required=False,
+    )
+
     class Meta:
         model = Character
         fields = [
