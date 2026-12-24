@@ -315,6 +315,15 @@ class TicketsDeRelaisTests(CraftTestCase):
             with self.subTest(ticket=ticket):
                 self.assertEqual(self.verifier(ticket).status_code, 404)
 
+    def test_ticket_mal_forme_refuse_sans_erreur_500(self):
+        self.emettre()
+        for ticket in (123, ['0' * 64], {'token': '0' * 64}, True):
+            with self.subTest(ticket=ticket):
+                self.assertEqual(self.verifier(ticket).status_code, 404)
+        resp = self.call('post', VERIFIER, None, ['0' * 64], HTTP_X_RELAY_KEY=CLE_RELAIS)
+        self.assertEqual(resp.status_code, 404)
+        self.assertIsNone(RelayTicket.objects.get().consumed_at)
+
     def test_un_monde_supprime_emporte_ses_tickets(self):
         ticket = self.emettre()
         self.monde.delete()
