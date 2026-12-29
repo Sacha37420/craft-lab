@@ -559,6 +559,10 @@ export class PlayComponent implements OnInit, OnDestroy {
           onNetworkSend: msg => {
             if (this.relaySocket?.readyState === WebSocket.OPEN) this.relaySocket.send(JSON.stringify(msg));
           },
+          // Pas avant : le `welcome` du relais arrivait pendant le chargement des textures, et les
+          // joueurs déjà présents étaient comptés mais jamais dessinés. worldId est toujours résolu ici
+          // (repris tel quel, ou rempli juste après la création du World).
+          onReady: () => this.zone.run(() => { if (this.playing()) this.connectRelay(ctx.worldId!); }),
         });
         this.game = new Phaser.Game({
           type: Phaser.AUTO,
@@ -571,11 +575,6 @@ export class PlayComponent implements OnInit, OnDestroy {
         });
       });
     }, 0);
-
-    // worldId est toujours résolu à ce stade (soit repris tel quel dans onRecipesLoaded pour une
-    // reprise, soit rempli juste après la création du World pour une nouvelle partie) — jamais
-    // appelé avec worldId encore null.
-    this.connectRelay(ctx.worldId!);
   }
 
   // ── Multijoueur (Lot 8a/8b) ────────────────────────────────────────────────

@@ -105,6 +105,8 @@ export interface GameSceneConfig {
    * spawn/état/mort de monstre, demande d'attaque, butin, dégâts ciblés. GameScene ne sait jamais
    * si un message part réellement sur le fil — PlayComponent décide (relais up ou non). */
   onNetworkSend?: (msg: { type: string; [key: string]: unknown }) => void;
+  /** Le monde et le joueur existent : les messages du relais peuvent être appliqués. */
+  onReady: () => void;
 }
 
 interface TileXY { x: number; y: number; }
@@ -381,6 +383,7 @@ export class GameScene extends Phaser.Scene {
     if (this.cfg.initialCharacter) this.restoreCharacter(this.cfg.initialCharacter);
     else this.giveStarterTools();
     this.cfg.onHpChange(this.playerHp, PLAYER_MAX_HP);
+    this.cfg.onReady();
   }
 
   /** Sauvegarde/chargement (Lot 7) — lus par PlayComponent au moment de sauvegarder/quitter. */
