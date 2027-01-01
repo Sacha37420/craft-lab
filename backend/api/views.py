@@ -872,7 +872,11 @@ class VerifyRelayTicketView(APIView):
         if not expected or not hmac.compare_digest(key.encode(), expected.encode()):
             return Response({'detail': 'Clé invalide.'}, status=status.HTTP_403_FORBIDDEN)
 
-        token = (request.data.get('token') or '').strip()
+        # Le relais envoie toujours `{"token": "<chaîne>"}` ; toute autre forme
+        # (corps liste, jeton nombre ou objet) faisait lever `.get`/`.strip` : 500.
+        data = request.data if isinstance(request.data, dict) else {}
+        token = data.get('token')
+        token = token.strip() if isinstance(token, str) else ''
         try:
             ticket = RelayTicket.objects.select_related('world').get(token=token)
         except RelayTicket.DoesNotExist:
